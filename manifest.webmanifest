@@ -1,0 +1,108 @@
+{
+  "id": "./",
+  "name": "Cap sans tabac",
+  "short_name": "Cap sans tabac",
+  "description": "Suis ton arrêt du tabac : temps sans fumer, argent économisé, jalons de santé sourcés et aide immédiate en cas d'envie. Données sur ton appareil uniquement.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#121411",
+  "theme_color": "#121411",
+  "categories": [
+    "health",
+    "lifestyle",
+    "medical"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/badge-96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "J'ai envie de fumer",
+      "short_name": "Envie",
+      "description": "Ouvrir directement l'aide de 5 minutes",
+      "url": "./?action=sos",
+      "icons": [
+        {
+          "src": "icons/shortcut-sos.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mon journal",
+      "short_name": "Journal",
+      "description": "Noter mon ressenti du jour",
+      "url": "./#journal",
+      "icons": [
+        {
+          "src": "icons/shortcut-journal.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/aujourdhui.png",
+      "sizes": "1082x2342",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Compteur, jalon suivant et économies"
+    },
+    {
+      "src": "screenshots/sante.png",
+      "sizes": "1082x2342",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Silhouette et chronologie sourcée"
+    },
+    {
+      "src": "screenshots/argent.png",
+      "sizes": "1082x2342",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Économie nette et projections"
+    },
+    {
+      "src": "screenshots/journal.png",
+      "sizes": "1082x2342",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Ressenti et déclencheurs"
+    }
+  ]
+}

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="description" content="Suis ton arrêt du tabac : temps sans fumer, argent économisé, jalons de santé sourcés, aide en cas d'envie. Données sur ton appareil uniquement.">
+<meta name="theme-color" content="#121411" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f1e8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<title>Cap sans tabac</title>
+<!--
+  Cap sans tabac — PWA autonome, version 1.0.0
+  Données stockées uniquement sur l'appareil (localStorage). Aucun serveur, aucun traceur.
+  Les repères de santé sont des jalons de population sourcés (OMS, CDC, NHS, Tabac Info Service, Cochrane) :
+  ils ne mesurent pas l'état de santé de l'utilisateur. Ce n'est pas un dispositif médical.
+-->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/data.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+
+<header class="topbar">
+  <div class="brand" aria-label="Cap sans tabac">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="58 21" transform="rotate(-90 16 16)"/><path d="M11 18.5l5-6 5 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Cap sans tabac</span>
+  </div>
+  <div class="topbar-actions">
+    <button class="icon-btn hidden" id="installBtn" type="button" aria-label="Installer l'application">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon-btn" id="settingsBtn" type="button" aria-label="Réglages">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="banner hidden" id="banner" role="alert">
+  <p id="bannerText"></p>
+  <button class="btn small ghost" id="bannerClose" type="button">Fermer</button>
+</div>
+
+<main id="main" tabindex="-1">
+
+  <!-- ACCUEIL GUIDÉ -->
+  <section class="view hidden" id="view-onboarding" aria-labelledby="obTitle">
+    <div class="ob-steps" aria-hidden="true"><span class="dot active"></span><span class="dot"></span><span class="dot"></span></div>
+    <div class="ob-step" data-step="1">
+      <p class="eyebrow">Étape 1 sur 3</p>
+      <h1 id="obTitle">Quand as-tu fumé ta dernière cigarette ?</h1>
+      <p class="muted">Tout commence à cet instant. Tu pourras le modifier plus tard.</p>
+      <label for="obQuit">Date et heure</label>
+      <input id="obQuit" type="datetime-local">
+      <p class="field-note" id="obQuitNote" aria-live="polite"></p>
+      <div class="row-btns"><button class="btn ghost small" type="button" id="obNow">C'est maintenant</button></div>
+      <div class="ob-nav"><button class="btn primary block" type="button" data-next="2">Continuer</button></div>
+      <p class="center"><button class="link-btn" type="button" id="obImport">J'ai une sauvegarde à restaurer</button></p>
+    </div>
+    <div class="ob-step hidden" data-step="2">
+      <p class="eyebrow">Étape 2 sur 3</p>
+      <h1>Que fumais-tu ?</h1>
+      <p class="muted">Ces chiffres servent à calculer tes économies. Une estimation suffit.</p>
+      <div class="segmented" role="radiogroup" aria-label="Produit" id="obProduct"></div>
+      <div class="formgrid">
+        <div><label for="obPerDay" id="obPerDayLabel">Cigarettes par jour</label><input id="obPerDay" type="text" inputmode="decimal" autocomplete="off" value="20"></div>
+        <div><label for="obSize" id="obSizeLabel">Cigarettes par paquet</label><input id="obSize" type="number" inputmode="numeric" min="1" max="100" step="1" value="20"></div>
+      </div>
+      <label for="obPrice" id="obPriceLabel">Prix du paquet (€)</label>
+      <input id="obPrice" type="text" inputmode="decimal" autocomplete="off" value="12,47">
+      <div class="chips" id="obPresets"></div>
+      <p class="field-note" id="obCostNote" aria-live="polite"></p>
+      <div class="ob-nav two"><button class="btn ghost" type="button" data-next="1">Retour</button><button class="btn primary" type="button" data-next="3">Continuer</button></div>
+    </div>
+    <div class="ob-step hidden" data-step="3">
+      <p class="eyebrow">Étape 3 sur 3</p>
+      <h1>Pourquoi arrêtes-tu ?</h1>
+      <p class="muted">Ta raison s'affichera dans les moments d'envie. Facultatif.</p>
+      <label for="obReason">Ma raison</label>
+      <input id="obReason" maxlength="140" placeholder="Ex. courir avec mes enfants sans m'essouffler">
+      <label for="obGoalName">Un projet à financer avec tes économies</label>
+      <input id="obGoalName" maxlength="60" placeholder="Ex. week-end en famille">
+      <label for="obGoalAmount">Montant (€)</label>
+      <input id="obGoalAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="500">
+      <div class="ob-nav two"><button class="btn ghost" type="button" data-next="2">Retour</button><button class="btn primary" type="button" id="obFinish">Commencer</button></div>
+    </div>
+  </section>
+
+  <!-- AUJOURD'HUI -->
+  <section class="view" id="view-today" aria-labelledby="todayH">
+    <h1 class="sr-only" id="todayH">Aujourd'hui</h1>
+    <div class="card hero">
+      <div class="hero-text">
+        <p class="eyebrow">Sans tabac depuis</p>
+        <p class="counter" id="counterDays" aria-live="off">—</p>
+        <p class="counter-sub" id="counterHms">&nbsp;</p>
+        <p class="muted small" id="quitLine"></p>
+      </div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120" role="img" aria-labelledby="ringLabel">
+          <circle class="ring-track" cx="60" cy="60" r="52"/>
+          <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
+        </svg>
+        <div class="ring-center"><span class="ring-pct" id="ringPct">0 %</span><span class="ring-cap" id="ringLabel">vers le prochain jalon</span></div>
+      </div>
+      <div class="next-line"><span class="muted">Prochain jalon</span><strong id="nextName">—</strong><span class="muted" id="nextIn"></span></div>
+    </div>
+
+    <div class="sos-row">
+      <button class="btn sos" type="button" id="sosBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 11c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        J'ai envie de fumer
+      </button>
+      <button class="btn ghost" type="button" id="lapseBtn">J'ai fumé</button>
+    </div>
+
+    <div class="stats">
+      <button class="card stat" type="button" data-go="money"><span class="eyebrow">Économie nette</span><span class="stat-val green" id="stSaved">0,00 €</span><span class="muted small" id="stSavedSub"></span></button>
+      <div class="card stat"><span class="eyebrow" id="stAvoidedLabel">Cigarettes évitées</span><span class="stat-val" id="stAvoided">0</span><span class="muted small" id="stPacks"></span></div>
+      <div class="card stat"><span class="eyebrow">Temps libéré</span><span class="stat-val" id="stTime">0 h</span><span class="muted small" id="stTimeSub">estimation</span></div>
+      <button class="card stat" type="button" data-go="journal"><span class="eyebrow">Envies surmontées</span><span class="stat-val gold" id="stCravings">0</span><span class="muted small" id="stCravingsSub"></span></button>
+    </div>
+
+    <article class="card" id="nowCard">
+      <div class="card-head"><p class="eyebrow" id="nowEyebrow">Ton repère du moment</p><span class="pill" id="nowPill"></span></div>
+      <h2 id="nowTitle">—</h2>
+      <p id="nowBody" class="body-text"></p>
+      <p class="sources" id="nowSources"></p>
+      <div id="windowsBox" class="windows"></div>
+      <p class="disclaimer">Repères moyens issus de la santé publique. Ils ne mesurent pas ton état de santé.</p>
+    </article>
+
+    <article class="card reason hidden" id="reasonCard">
+      <p class="eyebrow">Ta raison</p>
+      <p class="reason-text" id="reasonText"></p>
+    </article>
+
+    <article class="card hidden" id="goalTeaser">
+      <div class="card-head"><p class="eyebrow">Ton projet</p><button class="link-btn" type="button" data-go="money">Voir</button></div>
+      <h2 id="gtName"></h2>
+      <div class="progress"><span id="gtBar"></span></div>
+      <p class="muted small" id="gtText"></p>
+    </article>
+  </section>
+
+  <!-- SANTÉ -->
+  <section class="view hidden" id="view-health" aria-labelledby="healthH">
+    <h1 id="healthH" class="view-title">Ton corps récupère</h1>
+    <p class="muted lead">Touche une zone pour voir ce que disent les sources, et ce qu'elles ne disent pas.</p>
+    <div class="card body-card">
+      <svg class="body-map" viewBox="0 0 200 300" role="group" aria-label="Silhouette interactive">
+        <g class="zone" data-organ="mind" tabindex="0" role="button" aria-label="Moral et sommeil">
+          <circle cx="100" cy="42" r="28"/>
+        </g>
+        <g class="zone" data-organ="senses" tabindex="0" role="button" aria-label="Goût et odorat">
+          <ellipse cx="100" cy="54" rx="10" ry="7"/>
+        </g>
+        <path class="silhouette" d="M100 76c-30 0-52 14-56 40l-8 70c-1 8 10 10 12 2l10-56v148c0 10 14 10 15 0l9-90h36l9 90c1 10 15 10 15 0V132l10 56c2 8 13 6 12-2l-8-70c-4-26-26-40-56-40z"/>
+        <g class="zone" data-organ="lungs" tabindex="0" role="button" aria-label="Poumons et bronches">
+          <rect class="hit" x="66" y="96" width="68" height="56" rx="10"/>
+          <path d="M92 98c-14 2-24 16-24 36 0 12 6 16 14 14 8-2 10-8 10-16zM108 98c14 2 24 16 24 36 0 12-6 16-14 14-8-2-10-8-10-16z"/>
+        </g>
+        <g class="zone" data-organ="heart" tabindex="0" role="button" aria-label="Cœur et circulation">
+          <path d="M104 132c4-6 14-5 14 3 0 8-14 16-14 16s-14-8-14-16c0-8 10-9 14-3z"/>
+        </g>
+        <g class="zone" data-organ="blood" tabindex="0" role="button" aria-label="Oxygène et sang">
+          <circle cx="100" cy="180" r="14"/>
+        </g>
+      </svg>
+      <div class="organ-panel" id="organPanel" aria-live="polite">
+        <p class="eyebrow">Sélectionne une zone</p>
+        <p class="muted">Cœur, poumons, sens, moral ou oxygène.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Chronologie sourcée</h2></div>
+      <div class="chips" role="tablist" id="tlFilters">
+        <button class="chip active" role="tab" aria-selected="true" data-range="all" type="button">Tout</button>
+        <button class="chip" role="tab" aria-selected="false" data-range="days" type="button">Premiers jours</button>
+        <button class="chip" role="tab" aria-selected="false" data-range="year" type="button">Première année</button>
+        <button class="chip" role="tab" aria-selected="false" data-range="long" type="button">Long terme</button>
+      </div>
+      <ol class="timeline" id="timeline"></ol>
+      <p class="disclaimer">Aucun bénéfice n'est affiché pour une durée que les sources ne documentent pas. Entre deux jalons, l'application montre les périodes d'évolution connues.</p>
+    </div>
+  </section>
+
+  <!-- ARGENT -->
+  <section class="view hidden" id="view-money" aria-labelledby="moneyH">
+    <h1 id="moneyH" class="view-title">Ton argent</h1>
+    <div class="card">
+      <p class="eyebrow">Économie nette depuis l'arrêt</p>
+      <p class="money-big green" id="mNet">0,00 €</p>
+      <dl class="breakdown">
+        <div><dt>Non dépensé en tabac</dt><dd id="mGross">0,00 €</dd></div>
+        <div><dt>Écarts</dt><dd id="mLapses">0,00 €</dd></div>
+        <div><dt>Substituts et aides</dt><dd id="mSubs">0,00 €</dd></div>
+      </dl>
+      <p class="muted small" id="mDaily"></p>
+      <div class="chart" id="moneyChart" aria-hidden="true"></div>
+    </div>
+
+    <div class="card">
+      <h2>Projections</h2>
+      <p class="muted small">Montants cumulés depuis ton arrêt, si tu continues sans fumer, au rythme actuel.</p>
+      <div class="proj" id="projGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Mes projets</h2><button class="btn small" type="button" id="addGoalBtn">Ajouter</button></div>
+      <ul class="goal-list" id="goalList"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Substituts et aides</h2><button class="btn small" type="button" id="addSubBtn">Ajouter</button></div>
+      <p class="muted small">Patchs, gommes, consultations : leur coût est déduit de ton économie pour un calcul honnête.</p>
+      <ul class="plain-list" id="subList"></ul>
+    </div>
+  </section>
+
+  <!-- JOURNAL -->
+  <section class="view hidden" id="view-journal" aria-labelledby="journalH">
+    <h1 id="journalH" class="view-title">Ton journal</h1>
+    <div class="card">
+      <div class="card-head"><h2>Comment tu te sens aujourd'hui ?</h2><span class="pill" id="ciDate"></span></div>
+      <p class="muted small">Ton ressenti, pas une mesure médicale. Touche une note de 1 à 5.</p>
+      <div id="ciScales"></div>
+      <p class="label">Ce qui t'a donné envie aujourd'hui</p>
+      <div class="chips" id="ciTriggers"></div>
+      <label for="ciNote">Une note</label>
+      <input id="ciNote" maxlength="300" placeholder="Réussite, difficulté, déclencheur…">
+      <button class="btn primary block" type="button" id="ciSave">Enregistrer</button>
+      <p class="field-note" id="ciMsg" aria-live="polite"></p>
+    </div>
+
+    <div class="card">
+      <h2>Ton évolution sur 30 jours</h2>
+      <div class="chart" id="journalChart"></div>
+      <div class="legend" id="journalLegend"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tes déclencheurs</h2>
+      <p class="muted small" id="trigSummary"></p>
+      <ul class="bars" id="trigBars"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Historique</h2>
+      <ul class="history" id="historyList"></ul>
+    </div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section class="view hidden" id="view-settings" aria-labelledby="settingsH">
+    <h1 id="settingsH" class="view-title">Réglages</h1>
+
+    <form class="card" id="profileForm" novalidate>
+      <h2>Ma consommation</h2>
+      <div class="segmented" role="radiogroup" aria-label="Produit" id="sProduct"></div>
+      <div class="formgrid">
+        <div><label for="sPerDay" id="sPerDayLabel">Cigarettes par jour</label><input id="sPerDay" type="text" inputmode="decimal" autocomplete="off"></div>
+        <div><label for="sSize" id="sSizeLabel">Cigarettes par paquet</label><input id="sSize" type="number" inputmode="numeric" min="1" max="100" step="1"></div>
+        <div><label for="sPrice" id="sPriceLabel">Prix du paquet (€)</label><input id="sPrice" type="text" inputmode="decimal" autocomplete="off"></div>
+        <div><label for="sMinutes">Minutes par cigarette</label><input id="sMinutes" type="number" inputmode="numeric" min="1" max="30" step="1"></div>
+      </div>
+      <label for="sQuit">Date et heure de la dernière cigarette</label>
+      <input id="sQuit" type="datetime-local">
+      <p class="field-note" id="sQuitNote" aria-live="polite"></p>
+      <label for="sReason">Ma raison d'arrêter</label>
+      <input id="sReason" maxlength="140">
+      <button class="btn primary block" type="submit">Enregistrer</button>
+      <p class="field-note" id="profileMsg" aria-live="polite"></p>
+    </form>
+
+    <div class="card">
+      <h2>Affichage et rappels</h2>
+      <label for="sTheme">Thème</label>
+      <select id="sTheme"><option value="auto">Automatique</option><option value="dark">Sombre</option><option value="light">Clair</option></select>
+      <div class="switch-row"><label for="sNotif">Notifier les jalons franchis</label><input type="checkbox" id="sNotif" role="switch"></div>
+      <p class="field-note">Sans serveur, les notifications partent quand l'application est ouverte ou en arrière-plan récent.</p>
+      <div class="switch-row"><label for="sBackupRemind">Rappel de sauvegarde mensuel</label><input type="checkbox" id="sBackupRemind" role="switch"></div>
+    </div>
+
+    <div class="card">
+      <h2>Sauvegarde</h2>
+      <p class="muted small">Tes données ne quittent jamais ce téléphone. Exporte-les régulièrement pour pouvoir les restaurer.</p>
+      <p class="small" id="backupInfo"></p>
+      <div class="row-btns"><button class="btn" type="button" id="exportBtn">Exporter</button><button class="btn ghost" type="button" id="importBtn">Importer</button></div>
+      <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+      <p class="small muted" id="storageInfo"></p>
+    </div>
+
+    <div class="card">
+      <h2>Mes tentatives</h2>
+      <ul class="plain-list" id="attemptList"></ul>
+      <button class="btn ghost block" type="button" id="restartBtn">Recommencer le compteur</button>
+    </div>
+
+    <div class="card">
+      <h2>Sources et limites</h2>
+      <ul class="plain-list" id="sourceList"></ul>
+      <p class="disclaimer">Cap sans tabac n'est pas un dispositif médical et ne remplace pas un professionnel de santé. Tabac Info Service accompagne gratuitement au 39 89, du lundi au samedi de 8 h à 20 h (prix d'un appel). En cas de douleur thoracique ou de difficulté respiratoire importante : 15 ou 112.</p>
+      <p class="small muted" id="versionLine"></p>
+    </div>
+
+    <div class="card danger-zone">
+      <h2>Zone sensible</h2>
+      <p class="muted small">Efface toutes les données de cet appareil. Exporte d'abord une sauvegarde.</p>
+      <button class="btn danger block" type="button" id="resetBtn">Tout effacer</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="Navigation principale">
+  <a href="#today" data-tab="today" class="tab active" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Aujourd'hui</span></a>
+  <a href="#health" data-tab="health" class="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Santé</span></a>
+  <a href="#money" data-tab="money" class="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6.5A6.5 6.5 0 1017 17.5M4 10.5h9M4 13.5h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Argent</span></a>
+  <a href="#journal" data-tab="journal" class="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h10.5a1.5 1.5 0 011.5 1.5v15l-3-2-3 2-3-2-3 2V5A1.5 1.5 0 016 3.5zM9 8.5h6M9 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Journal</span></a>
+</nav>
+
+<div class="toast hidden" id="toast" role="status" aria-live="polite"><span id="toastText"></span><button class="link-btn" type="button" id="toastAction"></button></div>
+
+<!-- DIALOGUES -->
+<dialog id="dlgSos" class="sheet full" aria-labelledby="sosTitle">
+  <div class="sos-inner">
+    <button class="icon-btn close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <p class="eyebrow">Respire avec le cercle</p>
+    <h2 id="sosTitle">L'envie va passer</h2>
+    <div class="breath" id="breath" aria-hidden="true"><span></span></div>
+    <p class="breath-cue" id="breathCue" aria-live="polite">Inspire</p>
+    <p class="sos-timer" id="sosTimer" role="timer">5:00</p>
+    <p class="sos-reason hidden" id="sosReason"></p>
+    <p class="sos-tip" id="sosTip"></p>
+    <button class="link-btn" type="button" id="sosNextTip">Une autre idée</button>
+    <p class="label">Qu'est-ce qui a déclenché l'envie ?</p>
+    <div class="chips" id="sosTriggers"></div>
+    <div class="sos-actions">
+      <button class="btn primary block" type="button" id="sosDone">L'envie est passée</button>
+      <a class="btn ghost block" href="tel:3989" id="sosCall">Appeler Tabac Info Service (39 89)</a>
+      <button class="link-btn" type="button" id="sosSmoked">J'ai fumé quand même</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlgLapse" class="sheet" aria-labelledby="lapseTitle">
+  <form method="dialog" id="lapseForm">
+    <h2 id="lapseTitle">Un écart, pas un échec</h2>
+    <p class="muted">La plupart des ex-fumeurs ont fait des écarts. Noter ce qui s'est passé aide à éviter le prochain.</p>
+    <label for="lapseCount">Combien de cigarettes ?</label>
+    <div class="stepper"><button type="button" class="btn ghost" data-step="-1" aria-label="Moins">−</button><input id="lapseCount" type="number" inputmode="numeric" min="1" max="100" value="1"><button type="button" class="btn ghost" data-step="1" aria-label="Plus">+</button></div>
+    <p class="label">Déclencheur</p>
+    <div class="chips" id="lapseTriggers"></div>
+    <label for="lapseNote">Ce qui s'est passé</label>
+    <input id="lapseNote" maxlength="200">
+    <fieldset class="choice">
+      <legend>Et maintenant ?</legend>
+      <label class="radio"><input type="radio" name="lapseMode" value="continue" checked> Je continue mon arrêt : le compteur reste</label>
+      <label class="radio"><input type="radio" name="lapseMode" value="restart"> Je repars de zéro maintenant</label>
+    </fieldset>
+    <div class="dlg-actions"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Annuler</button><button class="btn primary" value="ok" type="submit" id="lapseOk">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgCelebrate" class="sheet center-text" aria-labelledby="celTitle">
+  <div class="cel-burst" aria-hidden="true"></div>
+  <p class="eyebrow" id="celLabel"></p>
+  <h2 id="celTitle"></h2>
+  <p id="celBody" class="body-text"></p>
+  <p class="sources" id="celSources"></p>
+  <div class="dlg-actions"><button class="btn ghost" type="button" id="celShare">Partager</button><button class="btn primary" type="button" data-close>Continuer</button></div>
+</dialog>
+
+<dialog id="dlgGoal" class="sheet" aria-labelledby="goalTitle">
+  <form method="dialog" id="goalForm">
+    <h2 id="goalTitle">Nouveau projet</h2>
+    <input type="hidden" id="goalId">
+    <label for="goalName">Nom du projet</label>
+    <input id="goalName" maxlength="60" required>
+    <label for="goalAmount">Montant (€)</label>
+    <input id="goalAmount" type="text" inputmode="decimal" autocomplete="off" required>
+    <p class="field-note" id="goalErr" aria-live="polite"></p>
+    <div class="dlg-actions"><button class="btn danger small hidden" type="button" id="goalDelete">Supprimer</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Annuler</button><button class="btn primary" value="ok" type="submit">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSub" class="sheet" aria-labelledby="subTitle">
+  <form method="dialog" id="subForm">
+    <h2 id="subTitle">Substitut ou aide</h2>
+    <label for="subLabel">Nature</label>
+    <input id="subLabel" maxlength="60" placeholder="Patchs, gommes, consultation…" required>
+    <div class="formgrid">
+      <div><label for="subAmount">Montant payé (€)</label><input id="subAmount" type="text" inputmode="decimal" autocomplete="off" required></div>
+      <div><label for="subDate">Date</label><input id="subDate" type="date" required></div>
+    </div>
+    <p class="field-note">Indique ce qui reste à ta charge après remboursement éventuel.</p>
+    <p class="field-note" id="subErr" aria-live="polite"></p>
+    <div class="dlg-actions"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Annuler</button><button class="btn primary" value="ok" type="submit">Ajouter</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgConfirm" class="sheet" aria-labelledby="cfTitle">
+  <form method="dialog">
+    <h2 id="cfTitle"></h2>
+    <p id="cfBody" class="muted"></p>
+    <div class="dlg-actions"><button class="btn ghost" value="cancel">Annuler</button><button class="btn primary" value="ok" id="cfOk">Confirmer</button></div>
+  </form>
+</dialog>
+
+<noscript><p class="noscript">Cap sans tabac a besoin de JavaScript pour fonctionner.</p></noscript>
+</body>
+</html>
