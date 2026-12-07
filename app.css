@@ -513,3 +513,70 @@ dialog.full { max-width: none; height: 100dvh; max-height: none; margin: 0; bord
 .success-ring .t { stroke: var(--sunken); } .success-ring .f { stroke: var(--green); }
 
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ===================== Corps anatomique (BodyViz) ===================== */
+.body-card { display: block; }
+.body-art.big { max-width: 440px; margin: 0 auto 14px; }
+.bv-viewport { position: relative; overflow: hidden; aspect-ratio: 440 / 760; border-radius: 18px; border: 1px solid #2a3330;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 30%, rgba(214,189,131,.13), transparent 70%),
+    linear-gradient(rgba(214,189,131,.05) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(214,189,131,.05) 1px, transparent 1px) 0 0 / 24px 24px,
+    #0b0f0e; }
+.bv-compact .bv-viewport { border-radius: 14px; }
+.bv-zoom { position: absolute; inset: 0; transform-origin: 0 0; transition: transform .8s cubic-bezier(.2,.8,.2,1); }
+.bv-svg, .bv-fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bv-fx { pointer-events: none; }
+.bv-organ { cursor: pointer; transition: filter .6s ease; }
+.bv-compact .bv-organ { cursor: default; }
+.bv-organ:focus { outline: none; }
+.bv-organ .bv-lit { transition: opacity 1.4s ease; }
+.bv-organ[data-organ="heart"].bv-on { filter: drop-shadow(0 0 7px rgba(232,87,107,.55)); }
+.bv-organ[data-organ="lungs"].bv-on { filter: drop-shadow(0 0 8px rgba(242,154,142,.45)); }
+.bv-organ[data-organ="brain"].bv-on { filter: drop-shadow(0 0 7px rgba(169,147,230,.6)); }
+.bv-organ[data-organ="senses"].bv-on { filter: drop-shadow(0 0 5px rgba(230,196,124,.7)); }
+.bv-organ[data-organ="blood"].bv-on { filter: drop-shadow(0 0 3px rgba(224,56,79,.55)); }
+.bv-sel .bv-off, .bv-organ:focus-visible .bv-off { stroke: #f3e3b8; stroke-width: 1.4; }
+.bv-flash { animation: bvflash 1.8s ease; }
+@keyframes bvflash { 0% { filter: brightness(1); } 25% { filter: brightness(1.9) drop-shadow(0 0 14px #f3e3b8); } 100% { filter: brightness(1); } }
+.bv-dot { fill: #f3e3b8; }
+.bv-ping { fill: none; stroke: #f3e3b8; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: bvping 2.4s ease-out infinite; }
+.bv-dot.on { fill: #ffffff; }
+@keyframes bvping { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(4); opacity: 0; } }
+.bv-reset { position: absolute; top: 10px; right: 10px; min-height: 40px; padding: 8px 14px; border-radius: 99px; border: 1px solid rgba(243,227,184,.5);
+  background: rgba(11,15,14,.78); color: #f3e3b8; font-weight: 700; font-size: 14px; backdrop-filter: blur(6px); }
+.bv-tag { position: absolute; top: 10px; left: 10px; padding: 6px 12px; border-radius: 99px; background: rgba(214,189,131,.92); color: #171815; font-weight: 750; font-size: 13px; }
+.bv-preview .bv-viewport { border-color: rgba(214,189,131,.7); box-shadow: 0 0 0 3px rgba(214,189,131,.18); }
+.bv-ecg { margin-top: 10px; border-radius: 12px; border: 1px solid #2a3330; background: #0b0f0e; padding: 6px 8px 8px; }
+.bv-ecg canvas { display: block; width: 100%; height: 54px; }
+.bv-ecg span { display: block; font-size: 12.5px; color: #8f978f; margin-top: 2px; }
+.bv-time { margin-top: 14px; }
+.bv-time label { margin: 0 0 8px; color: var(--text); font-size: 15px; }
+.bv-range { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; min-height: 0; padding: 0; border: 0; border-radius: 99px;
+  background: linear-gradient(90deg, var(--green), var(--gold)); outline: none; }
+.bv-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: #f3e3b8; border: 4px solid #171815; box-shadow: 0 0 0 2px var(--gold), 0 4px 14px rgba(0,0,0,.4); cursor: grab; }
+.bv-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #f3e3b8; border: 4px solid #171815; }
+.bv-ticks { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.bv-time-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; min-height: 44px; }
+.bv-time-label { font-weight: 750; color: var(--gold); font-size: 15px; }
+.bv-today { min-height: 40px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 14px; }
+.body-split .body-art { align-self: start; }
+
+/* ===== Corps en 3D (Body3D) ===== */
+.bv3d-viewport { background: radial-gradient(120% 80% at 50% 40%, #12181b 0%, #07090b 70%); }
+.bv3d .bv-gl { pointer-events: auto; cursor: grab; }
+.bv3d.bv-compact .bv-gl { pointer-events: none; }
+.bv3d .bv-gl:active { cursor: grabbing; }
+.bv3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #b9b29c; font-size: 14px; }
+.bv3d-loading span { padding: 8px 14px; border-radius: 99px; border: 1px solid rgba(214,189,131,.35); background: rgba(10,12,12,.7); animation: bvload 1.6s ease-in-out infinite; }
+.bv-compact .bv3d-loading span { font-size: 13px; padding: 6px 10px; }
+@keyframes bvload { 50% { opacity: .55; } }
+.bv3d-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); white-space: nowrap; padding: 7px 12px; border-radius: 99px;
+  background: rgba(10,12,12,.72); border: 1px solid rgba(214,189,131,.3); color: #e9dfc4; font-size: 13px; pointer-events: none; transition: opacity .8s ease; }
+.bv3d-hint.off { opacity: 0; }
+.bv3d-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bv3d-chip { min-height: 44px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer; }
+.bv3d-chip.bv-on { border-color: rgba(214,189,131,.55); }
+.bv3d-chip.bv-sel { background: #f3e3b8; color: #171815; border-color: #f3e3b8; }
+.bv3d-chip:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.bv3d-credit { margin: 10px 0 0; font-size: 13px; color: var(--muted); }

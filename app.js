@@ -5,7 +5,7 @@
  */
 "use strict";
 (() => {
-  const APP_VERSION = "2.0.0";
+  const APP_VERSION = "2.2.0";
   const KEY = "cap-sans-tabac-v2";
   const BACKUP_KEY = "cap-sans-tabac-v2-backup";
   const LEGACY_KEY = "cap-sans-tabac-v1";
@@ -804,7 +804,7 @@
   function renderOnboarding() {
     if (obBuilt) return;
     obBuilt = true;
-    buildBody($("obBody")).update(24 * 365.25 * 20);
+    BodyViz.create($("obBody"), { mode: "compact" }).update(24 * 365.25 * 20);
     buildSegmented($("obProduct"), obProduct, (v) => {
       obProduct = v; applyProductLabels("ob", v);
       $("obSize").value = PRODUCTS[v].size; $("obPrice").value = numStr(PRODUCTS[v].price);
@@ -819,11 +819,13 @@
     updateCostNote();
     showObStep(1);
   }
+  // Corps en 3D si le téléphone le permet, sinon illustration SVG
+  const bodyEngine = () => (window.Body3D && window.Body3D.supported() ? window.Body3D : window.BodyViz);
   function showObStep(n) {
     document.querySelectorAll(".ob-step").forEach((s) => s.classList.toggle("hidden", Number(s.dataset.step) !== n));
     document.querySelectorAll(".ob-steps .dot").forEach((d, i) => d.classList.toggle("active", i < n));
     const first = document.querySelector(`.ob-step[data-step="${n}"] input`);
-    if (first && n > 1) setTimeout(() => first.focus({ preventScroll: true }), 50);
+    if (first && n > 1) setTimeout(() => { const a = document.activeElement; if (!a || !a.closest || !a.closest(`.ob-step[data-step="${n}"]`)) first.focus({ preventScroll: true }); }, 50);
   }
   function updateQuitNote(inputId, noteId) {
     const r = parseLocalInput($(inputId).value);
@@ -895,7 +897,7 @@
     if (!state.settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
-      if (reg) reg.showNotification(`Jalon atteint : ${m.label}`, { body: m.title, icon: "icon-192.png", badge: "badge-96.png", tag: m.id, data: { url: "./#health" } });
+      if (reg) reg.showNotification(`Jalon atteint : ${m.label}`, { body: m.title, icon: "icon-192.png", badge: "badge-96.png", tag: m.id, data: { url: "./#sante" } });
     } catch { /* notifications facultatives */ }
   }
 
@@ -1137,92 +1139,6 @@
     requestAnimationFrame(step);
   }
 
-  /* ---------- Corps illustré ---------- */
-  const SHAPES = {
-    skin: "M120 104C88 104 64 114 56 140L40 236C38 250 54 254 58 240L72 168L74 262C74 268 76 272 80 274L82 396C82 410 104 410 104 396L112 290H128L136 396C136 410 158 410 158 396L160 274C164 272 166 268 166 262L168 168L182 240C186 254 202 250 200 236L184 140C176 114 152 104 120 104Z",
-    brain: "M95 54c0-17 11-29 25-29s25 12 25 29c0 6-3 10-8 12h-34c-5-2-8-6-8-12z",
-    brainDetail: "M108 33c5 4 5 11 0 15M120 28v30M132 33c-5 4-5 11 0 15M99 50c6-3 12-3 17 1M141 50c-6-3-12-3-17 1",
-    senses: "M120 70l-5 10h10zM111 86c6 5 12 5 18 0c-6 2-12 2-18 0z",
-    lungL: "M113 130C98 126 82 140 80 168C78 194 86 210 101 208C110 207 113 198 113 186Z",
-    lungR: "M127 130C142 126 158 140 160 168C162 194 154 210 139 208C130 207 127 198 127 186Z",
-    lungDetail: "M120 106V128M120 128L111 138M120 128L129 138M104 150c-6 8-9 18-8 30M136 150c6 8 9 18 8 30",
-    heart: "M128 166c4-8 18-7 18 4 0 11-18 21-18 21s-18-10-18-21c0-11 14-12 18-4z",
-    vessels: ["M128 190C128 220 127 240 126 262C116 300 100 340 94 392", "M128 262C140 300 146 340 148 392", "M113 148C94 162 74 196 52 240", "M140 148C158 162 176 196 190 240"]
-  };
-  let bodyUid = 0;
-  function buildBody(container, { interactive = false, onPick = null } = {}) {
-    const id = "b" + (++bodyUid);
-    const root = svg("svg", { viewBox: "20 10 200 410", role: interactive ? "group" : "img", "aria-label": "Illustration du corps et de sa récupération" });
-    root.append(svg("defs", {},
-      svg("linearGradient", { id: id + "skin", x1: 0, y1: 0, x2: 0, y2: 1 }, svg("stop", { offset: 0, class: "stop-a" }), svg("stop", { offset: 1, class: "stop-b" }))));
-    const skin = svg("g", {}, svg("circle", { cx: 120, cy: 58, r: 36, class: "skin" }), svg("rect", { x: 106, y: 88, width: 28, height: 22, rx: 8, class: "skin" }), svg("path", { d: SHAPES.skin, class: "skin" }));
-    skin.querySelectorAll(".skin").forEach((n) => n.setAttribute("fill", `url(#${id}skin)`));
-    root.append(skin);
-    const groups = {};
-    const make = (sysId, build) => {
-      const sys = SYSTEMS.find((x) => x.id === sysId);
-      const g = svg("g", { class: "organ" + (interactive ? " interactive" : ""), "data-organ": sysId });
-      if (interactive) {
-        g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); g.setAttribute("aria-label", sys.name);
-        const pick = (e) => { e.stopPropagation(); onPick && onPick(sysId); };
-        g.addEventListener("click", pick);
-        g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } });
-      }
-      build(g, sys.color);
-      groups[sysId] = g;
-      return g;
-    };
-    const shape = (d, cls, color) => { const p = svg("path", { d, class: cls }); if (color) p.setAttribute("fill", color); return p; };
-    root.append(make("blood", (g, c) => {
-      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, fill: "none", stroke: "transparent", "stroke-width": 18, "pointer-events": "stroke" })));
-      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "vessel-base" })));
-      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "vessel-lit lit", stroke: c })));
-      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "flow lit-flow" })));
-    }));
-    root.append(make("lungs", (g, c) => {
-      g.append(svg("rect", { x: 78, y: 118, width: 84, height: 94, fill: "transparent" }));
-      const inner = svg("g", { class: "breathe" });
-      [SHAPES.lungL, SHAPES.lungR].forEach((d) => { inner.append(shape(d, "base")); });
-      [SHAPES.lungL, SHAPES.lungR].forEach((d) => { inner.append(shape(d, "lit", c)); });
-      inner.append(svg("path", { d: SHAPES.lungDetail, class: "detail" }));
-      [[104, 126], [136, 124], [120, 120]].forEach(([x, y], i) => { const o = svg("circle", { cx: x, cy: y, r: 2.2, class: "o2" }); o.style.animationDelay = i * 0.9 + "s"; inner.append(o); });
-      g.append(inner);
-    }));
-    root.append(make("heart", (g, c) => {
-      const inner = svg("g", { class: "beat" });
-      inner.append(shape(SHAPES.heart, "base"), shape(SHAPES.heart, "lit", c));
-      g.append(inner);
-    }));
-    root.append(make("brain", (g, c) => {
-      g.append(shape(SHAPES.brain, "base"));
-      const lit = shape(SHAPES.brain, "lit glow", c); g.append(lit);
-      g.append(svg("path", { d: SHAPES.brainDetail, class: "detail" }));
-    }));
-    root.append(make("senses", (g, c) => {
-      const base = shape(SHAPES.senses, "base"); base.setAttribute("stroke", "currentColor"); base.setAttribute("stroke-width", "0");
-      g.append(base, shape(SHAPES.senses, "lit", c));
-      g.append(svg("rect", { x: 104, y: 66, width: 32, height: 26, fill: "transparent" }));
-    }));
-    container.replaceChildren(root);
-    let selected = null;
-    return {
-      update(hours) {
-        for (const sys of SYSTEMS) {
-          const passed = sys.stages.filter((st) => st.h <= hours).length;
-          const ratio = passed / sys.stages.length;
-          const g = groups[sys.id];
-          g.querySelectorAll(".lit").forEach((n) => { n.style.opacity = ratio ? String(0.28 + 0.72 * ratio) : "0"; });
-          g.querySelectorAll(".lit-flow").forEach((n) => { n.style.opacity = ratio ? "1" : "0"; });
-          g.querySelectorAll(".o2").forEach((n) => n.classList.toggle("on", sys.id === "lungs" && ratio > 0));
-          if (interactive) g.setAttribute("aria-label", `${sys.name} : ${passed} repère${passed > 1 ? "s" : ""} sur ${sys.stages.length}`);
-        }
-      },
-      select(sysId) {
-        selected = sysId;
-        Object.entries(groups).forEach(([k, g]) => { g.classList.toggle("selected", k === selected); if (interactive) g.setAttribute("aria-pressed", String(k === selected)); });
-      }
-    };
-  }
   const systemProgress = (hours) => SYSTEMS.map((sys) => ({ sys, passed: sys.stages.filter((st) => st.h <= hours).length, total: sys.stages.length }));
 
   function renderSysList(container, hours) {
@@ -1290,7 +1206,7 @@
       svg("path", { d: `M8 ${y} Q12 ${c} 16 ${y}`, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" }));
   }
   function renderHomeExtras(s) {
-    if (!homeBody) homeBody = buildBody($("bodyHome"));
+    if (!homeBody) homeBody = bodyEngine().create($("bodyHome"), { mode: "compact" });
     homeBody.update(s.hours);
     renderSysList($("sysListHome"), s.hours);
     countTo($("stSaved"), Math.round(s.net * 100) / 100, eur);
@@ -1347,11 +1263,16 @@
   }
 
   /* ---------- Santé ---------- */
-  let healthBody = null, activeSystem = null;
+  let healthBody = null, activeSystem = null, previewHours = null;
+  const panelHours = () => (previewHours === null ? stats().hours : previewHours);
   function renderHealthV2(s) {
-    if (!healthBody) healthBody = buildBody($("bodyHealth"), { interactive: true, onPick: (id) => { activeSystem = id; renderOrganPanel(stats().hours); } });
+    if (!healthBody) healthBody = bodyEngine().create($("bodyHealth"), {
+      mode: "full",
+      onPick: (id) => { activeSystem = id; renderOrganPanel(panelHours()); },
+      onPreview: (h, on) => { previewHours = on ? h : null; renderOrganPanel(panelHours()); }
+    });
     healthBody.update(s.hours);
-    renderOrganPanel(s.hours);
+    renderOrganPanel(panelHours());
     const tiles = $("visibleTiles");
     if (!tiles.childElementCount) VISIBLE_BENEFITS.forEach(([k, v]) => tiles.append(el("div", { class: "tile" }, el("strong", { text: k }), el("span", { text: v }))));
     const dl = $("diseaseList");
@@ -1362,8 +1283,11 @@
     renderTimeline(s);
   }
   function renderOrganPanel(hours) {
-    if (healthBody) healthBody.select(activeSystem);
-    if (!activeSystem) return;
+    if (!activeSystem) {
+      $("organPanel").replaceChildren(el("p", { class: "eyebrow", text: previewHours === null ? "Touche un organe" : "Aperçu du futur" }),
+        el("p", { class: "muted", text: "Cœur, poumons, sang, cerveau, goût et odorat : chaque organe montre ses repères franchis, datés et sourcés." }));
+      return;
+    }
     const sys = SYSTEMS.find((x) => x.id === activeSystem), sheet = ORGAN_SHEETS[activeSystem];
     const q = quitTime();
     const stages = el("ul", { class: "stages" });

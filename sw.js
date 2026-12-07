@@ -4,7 +4,7 @@
  * À chaque publication, incrémenter VERSION : l'application propose alors la mise à jour.
  */
 "use strict";
-const VERSION = "2.0.0";
+const VERSION = "2.2.0";
 const CACHE = `cap-sans-tabac-${VERSION}`;
 const ASSETS = [
   "./",
@@ -12,6 +12,9 @@ const ASSETS = [
   "./app.css",
   "./data.js",
   "./content.js",
+  "./body.js",
+  "./body3d.js",
+  "./anatomy.bin",
   "./app.js",
   "./manifest.webmanifest",
   "./favicon.svg",
