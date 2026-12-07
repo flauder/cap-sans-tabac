@@ -1,11 +1,11 @@
 /*
- * Cap sans tabac — moteur de l'application (v1.0.0)
+ * Cap sans tabac — moteur de l'application (v2.0.0)
  * Aucune dépendance. Toutes les données restent dans le stockage local de l'appareil.
  * Tout texte affiché passe par textContent : aucune injection HTML possible.
  */
 "use strict";
 (() => {
-  const APP_VERSION = "1.0.0";
+  const APP_VERSION = "2.0.0";
   const KEY = "cap-sans-tabac-v2";
   const BACKUP_KEY = "cap-sans-tabac-v2-backup";
   const LEGACY_KEY = "cap-sans-tabac-v1";
@@ -129,11 +129,12 @@
   function defaults() {
     return {
       schema: 2, createdISO: new Date().toISOString(),
-      profile: { product: "cigarettes", perDay: 20, packPrice: 12.47, packSize: 20, minutesPerCig: 5 },
+      profile: { product: "cigarettes", perDay: 20, packPrice: 12.47, packSize: 20, minutesPerCig: 5, age: null },
       quit: { atISO: "", tz: "" },
       reason: "",
       goals: [], checkins: [], cravings: [], lapses: [], substitutes: [], attempts: [], seen: [],
-      settings: { theme: "auto", notifications: false, backupReminder: true, lastBackupISO: "", lastNagISO: "" }
+      challenges: [], lessons: [], badges: {},
+      settings: { theme: "auto", notifications: false, vibrate: true, backupReminder: true, lastBackupISO: "", lastNagISO: "" }
     };
   }
 
@@ -147,6 +148,7 @@
     s.profile.packPrice = clamp(pr.packPrice, 0.01, 100, 12.47);
     s.profile.packSize = clamp(pr.packSize, 1, 100, 20);
     s.profile.minutesPerCig = clamp(pr.minutesPerCig, 1, 30, 5);
+    s.profile.age = clamp(pr.age, 12, 100, null);
     const q = p.quit || {};
     const t = Date.parse(q.atISO);
     if (Number.isFinite(t) && t <= Date.now() + MIN && t >= Date.now() - MAX_YEARS_BACK * 365.25 * DAY) {
@@ -179,6 +181,13 @@
     s.settings.backupReminder = st.backupReminder !== false;
     s.settings.lastBackupISO = isISO(st.lastBackupISO) ? st.lastBackupISO : "";
     s.settings.lastNagISO = isISO(st.lastNagISO) ? st.lastNagISO : "";
+    s.settings.vibrate = st.vibrate !== false;
+    const chSeen = new Set();
+    s.challenges = (Array.isArray(p.challenges) ? p.challenges : []).filter((c) => c && isDateKey(c.date) && !chSeen.has(c.date) && chSeen.add(c.date))
+      .map((c) => ({ date: c.date, idx: clamp(c.idx, 0, CHALLENGES.length - 1, 0) })).slice(-3700);
+    s.lessons = Array.from(new Set((Array.isArray(p.lessons) ? p.lessons : []).map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= PROGRAM.length))).sort((a, b) => a - b);
+    s.badges = {};
+    if (p.badges && typeof p.badges === "object") for (const b of BADGES) if (isISO(p.badges[b.id])) s.badges[b.id] = p.badges[b.id];
     return s;
   }
 
@@ -326,13 +335,15 @@
   }
 
   /* ---------- Navigation ---------- */
-  const VIEWS = ["today", "health", "money", "journal", "settings"];
-  let currentView = "today";
+  const VIEWS = ["accueil", "sante", "programme", "argent", "progres", "reglages"];
+  const LEGACY_VIEWS = { today: "accueil", health: "sante", money: "argent", journal: "progres", settings: "reglages" };
+  let currentView = "accueil";
   function route() {
     const configured = Boolean(state.quit.atISO);
-    let v = (location.hash || "#today").slice(1);
+    let v = (location.hash || "#accueil").slice(1);
+    if (LEGACY_VIEWS[v]) v = LEGACY_VIEWS[v];
     if (!configured) v = "onboarding";
-    else if (!VIEWS.includes(v)) v = "today";
+    else if (!VIEWS.includes(v)) v = "accueil";
     currentView = v;
     document.body.classList.toggle("onboarding", v === "onboarding");
     document.querySelectorAll(".view").forEach((s) => s.classList.toggle("hidden", s.id !== "view-" + v));
@@ -349,13 +360,14 @@
   function render() {
     applyTheme();
     const s = stats();
-    if (s.configured) checkMilestones(s);
+    if (s.configured) { checkMilestones(s); if (currentView !== "onboarding") checkBadges(renderLevelBits(s).ctx); }
     switch (currentView) {
-      case "today": renderToday(s); break;
-      case "health": renderHealth(s); break;
-      case "money": renderMoney(s); break;
-      case "journal": renderJournal(s); break;
-      case "settings": renderSettings(s); break;
+      case "accueil": renderToday(s); if (s.configured) renderHomeExtras(s); break;
+      case "sante": renderHealthV2(s); break;
+      case "programme": renderProgram(s); break;
+      case "argent": renderMoney(s); renderRewards(s); break;
+      case "progres": renderProgress(s); break;
+      case "reglages": renderSettings(s); break;
       case "onboarding": renderOnboarding(); break;
     }
   }
@@ -395,14 +407,11 @@
     $("nextName").textContent = next ? `${next.label} · ${next.title}` : "Tous les jalons sont atteints";
     $("nextIn").textContent = next ? `dans ${humanDuration((next.hours - s.hours) * HOUR)}` : "";
 
-    $("stSaved").textContent = eur(s.net);
     $("stSavedSub").textContent = `${eur(dailyCost())} par jour`;
     $("stAvoidedLabel").textContent = `${capFirst(p.units)} évitées`;
-    $("stAvoided").textContent = fmtInt.format(s.avoided);
     $("stPacks").textContent = `soit ${fmtDec1.format(s.packs)} ${plural(s.packs, p.pack, p.packs)} non ${plural(s.packs, "acheté", "achetés")}`;
     $("stTime").textContent = freedTime(s.minutes);
     $("stTimeSub").textContent = `estimation à ${state.profile.minutesPerCig} min par ${p.unit}`;
-    $("stCravings").textContent = fmtInt.format(s.cravings);
     $("stCravingsSub").textContent = s.smoked ? `${s.smoked} ${plural(s.smoked, p.unit, p.units)} en écart` : "aucun écart";
 
     const wins = activeWindows(s.hours);
@@ -470,8 +479,8 @@
   }
 
   /* Santé */
-  let tlRange = "all", activeOrgan = null;
-  function renderHealth(s) {
+  let tlRange = "all";
+  function renderTimeline(s) {
     const hours = s.hours;
     const { prev } = milestonePair(hours);
     const list = $("timeline"); list.replaceChildren();
@@ -493,22 +502,7 @@
         el("p", { text: m.body }),
         el("p", { class: "tl-meta" }, `${when} · `, sourceLinks(m.sources))));
     }
-    renderOrgan(hours);
   }
-  function renderOrgan(hours) {
-    document.querySelectorAll(".zone").forEach((z) => {
-      const on = z.dataset.organ === activeOrgan;
-      z.classList.toggle("active", on); z.setAttribute("aria-pressed", String(on));
-    });
-    const panel = $("organPanel");
-    if (!activeOrgan) return;
-    const o = ORGANS[activeOrgan];
-    const items = MILESTONES.filter((m) => m.organ === activeOrgan)
-      .map((m) => el("li", { text: `${m.label} : ${m.title}${hours >= m.hours ? " (atteint)" : ""}` }));
-    panel.replaceChildren(el("p", { class: "eyebrow", text: "Zone" }), el("h3", { text: o.name }), el("p", { class: "small", text: o.text }),
-      items.length ? el("ul", {}, items) : "");
-  }
-
   /* Argent */
   function renderMoney(s) {
     const p = product();
@@ -723,6 +717,8 @@
     $("sReason").value = state.reason;
     setNote($("sQuitNote"), state.quit.tz ? `Fuseau d'origine : ${state.quit.tz}. La durée reste juste si tu voyages.` : "");
     $("sTheme").value = state.settings.theme;
+    $("sAge").value = state.profile.age || "";
+    $("sVibrate").checked = state.settings.vibrate;
     $("sNotif").checked = state.settings.notifications && "Notification" in window && Notification.permission === "granted";
     $("sBackupRemind").checked = state.settings.backupReminder;
     $("backupInfo").textContent = state.settings.lastBackupISO ? `Dernière sauvegarde exportée : ${fmtDateTime(state.settings.lastBackupISO)}.` : "Aucune sauvegarde exportée pour l'instant.";
@@ -785,9 +781,11 @@
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 30) { setNote($("profileMsg"), "Indique entre 1 et 30 minutes par cigarette.", "error"); return; }
     const parsed = parseLocalInput($("sQuit").value);
     if (!parsed.ok) { setNote($("profileMsg"), parsed.error, "error"); return; }
+    const ageRaw = $("sAge").value.trim(), age = ageRaw === "" ? null : Number(ageRaw);
+    if (age !== null && (!Number.isInteger(age) || age < 12 || age > 100)) { setNote($("profileMsg"), "Indique un âge entre 12 et 100 ans, ou laisse le champ vide.", "error"); return; }
     const quitChanged = Math.abs(Date.parse(parsed.iso) - quitTime()) >= MIN;
     const ok = update((n) => {
-      Object.assign(n.profile, pr, { minutesPerCig: Math.round(minutes) });
+      Object.assign(n.profile, pr, { minutesPerCig: Math.round(minutes), age });
       n.reason = $("sReason").value.trim().slice(0, 140);
       if (quitChanged) {
         n.quit = { atISO: parsed.iso, tz: currentTz() };
@@ -806,6 +804,7 @@
   function renderOnboarding() {
     if (obBuilt) return;
     obBuilt = true;
+    buildBody($("obBody")).update(24 * 365.25 * 20);
     buildSegmented($("obProduct"), obProduct, (v) => {
       obProduct = v; applyProductLabels("ob", v);
       $("obSize").value = PRODUCTS[v].size; $("obPrice").value = numStr(PRODUCTS[v].price);
@@ -856,7 +855,7 @@
     }, { render: false });
     if (!ok) return;
     requestPersist();
-    location.hash = "#today";
+    location.hash = "#accueil";
     route();
   }
 
@@ -885,7 +884,10 @@
     $("celBody").textContent = m.body;
     $("celSources").replaceChildren(sourceLinks(m.sources));
     $("celShare").onclick = () => shareMilestone(m);
+    $("celIcon").textContent = m.label.replace(/ (minutes|heures|semaines?|mois|ans?)$/, (x) => ({ " minutes": " min", " heures": " h", " semaine": " sem", " semaines": " sem", " mois": " mois", " an": " an", " ans": " ans" })[x] || x);
     const d = openDialog("dlgCelebrate");
+    vibrate([40, 60, 40, 60, 120]);
+    requestAnimationFrame(() => confetti($("confetti")));
     d.addEventListener("close", () => { celebrating = false; }, { once: true });
     if (state.settings.notifications && document.hidden) notify(m);
   }
@@ -893,7 +895,7 @@
     if (!state.settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
-      if (reg) reg.showNotification(`Jalon atteint : ${m.label}`, { body: m.title, icon: "icons/icon-192.png", badge: "icons/badge-96.png", tag: m.id, data: { url: "./#health" } });
+      if (reg) reg.showNotification(`Jalon atteint : ${m.label}`, { body: m.title, icon: "icon-192.png", badge: "badge-96.png", tag: m.id, data: { url: "./#health" } });
     } catch { /* notifications facultatives */ }
   }
 
@@ -953,6 +955,7 @@
     let inhale = true;
     const cycle = () => { $("breath").classList.toggle("in", inhale); $("breathCue").textContent = inhale ? "Inspire…" : "Expire…"; inhale = !inhale; };
     cycle(); clearInterval(breathTimer); breathTimer = setInterval(cycle, 4000);
+    setSosMode(false);
     openDialog("dlgSos");
   }
   function tickSos() {
@@ -960,7 +963,7 @@
     $("sosTimer").textContent = `${Math.floor(left / MIN)}:${pad2(Math.floor((left % MIN) / 1000))}`;
     if (!left) { clearInterval(sosTimer); $("sosTimer").textContent = "0:00"; $("breathCue").textContent = "Cinq minutes passées. L'envie a-t-elle baissé ?"; clearInterval(breathTimer); }
   }
-  function closeSos() { clearInterval(sosTimer); clearInterval(breathTimer); $("breath").classList.remove("in"); }
+  function closeSos() { clearInterval(sosTimer); clearInterval(breathTimer); $("breath").classList.remove("in"); stopBubbles(); }
   function sosResisted() {
     const trig = sosTrigger;
     $("dlgSos").close();
@@ -1064,7 +1067,7 @@
       const hasData = Boolean(state.quit.atISO);
       if (hasData && !(await confirmDialog({ title: "Remplacer tes données ?", body: `La sauvegarde du ${fmtDateTime(data.exportedAt || next.quit.atISO)} remplacera les données actuelles de cet appareil.`, ok: "Remplacer", danger: true }))) return;
       next.seen = reachedIds((Date.now() - Date.parse(next.quit.atISO)) / HOUR);
-      if (commit(next, { render: false })) { location.hash = "#today"; route(); showToast("Sauvegarde restaurée."); }
+      if (commit(next, { render: false })) { location.hash = "#accueil"; route(); showToast("Sauvegarde restaurée."); }
     } catch (err) {
       showBanner(err instanceof SyntaxError ? "Ce fichier est illisible ou incomplet." : err.message);
     } finally { $("importFile").value = ""; }
@@ -1074,7 +1077,7 @@
     if (!(await confirmDialog({ title: "Recommencer le compteur ?", body: "Ta tentative actuelle sera archivée dans ton historique. Le compteur repartira de maintenant.", ok: "Recommencer" }))) return;
     const now = new Date().toISOString();
     if (update((n) => { n.attempts.push({ startISO: n.quit.atISO, endISO: now }); n.quit = { atISO: now, tz: currentTz() }; n.seen = []; }, { render: false })) {
-      location.hash = "#today"; route(); showToast("Nouveau départ. Tes tentatives passées restent comptées.");
+      location.hash = "#accueil"; route(); showToast("Nouveau départ. Tes tentatives passées restent comptées.");
     }
   }
   async function resetAll() {
@@ -1082,7 +1085,7 @@
     try {
       localStorage.removeItem(KEY); localStorage.removeItem(BACKUP_KEY); localStorage.removeItem(LEGACY_KEY);
     } catch { showBanner("Suppression impossible : le stockage est bloqué."); return; }
-    state = defaults(); obBuilt = false; ciDraft = null;
+    state = defaults(); obBuilt = false; ciDraft = null; homeBody = null; healthBody = null;
     location.hash = ""; route();
   }
 
@@ -1116,10 +1119,508 @@
     }).catch(() => { /* hors ligne ou contexte non sécurisé */ });
   }
 
+  /* =================== Version 2.0 : visuel, jeu, programme, statistiques =================== */
+  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function vibrate(pattern) { try { const ua = navigator.userActivation; if (state.settings.vibrate && navigator.vibrate && (!ua || ua.hasBeenActive)) navigator.vibrate(pattern); } catch { /* facultatif */ } }
+
+  /* Compteurs animés */
+  function countTo(node, value, format) {
+    const prev = Number(node.dataset.v);
+    node.dataset.v = String(value);
+    if (!Number.isFinite(prev) || prev === value || reduceMotion() || document.hidden) { node.textContent = format(value); return; }
+    const start = performance.now(), dur = 800;
+    const step = (t) => {
+      const k = Math.min(1, (t - start) / dur), e = 1 - Math.pow(1 - k, 3);
+      node.textContent = format(prev + (value - prev) * e);
+      if (k < 1 && node.dataset.v === String(value)) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /* ---------- Corps illustré ---------- */
+  const SHAPES = {
+    skin: "M120 104C88 104 64 114 56 140L40 236C38 250 54 254 58 240L72 168L74 262C74 268 76 272 80 274L82 396C82 410 104 410 104 396L112 290H128L136 396C136 410 158 410 158 396L160 274C164 272 166 268 166 262L168 168L182 240C186 254 202 250 200 236L184 140C176 114 152 104 120 104Z",
+    brain: "M95 54c0-17 11-29 25-29s25 12 25 29c0 6-3 10-8 12h-34c-5-2-8-6-8-12z",
+    brainDetail: "M108 33c5 4 5 11 0 15M120 28v30M132 33c-5 4-5 11 0 15M99 50c6-3 12-3 17 1M141 50c-6-3-12-3-17 1",
+    senses: "M120 70l-5 10h10zM111 86c6 5 12 5 18 0c-6 2-12 2-18 0z",
+    lungL: "M113 130C98 126 82 140 80 168C78 194 86 210 101 208C110 207 113 198 113 186Z",
+    lungR: "M127 130C142 126 158 140 160 168C162 194 154 210 139 208C130 207 127 198 127 186Z",
+    lungDetail: "M120 106V128M120 128L111 138M120 128L129 138M104 150c-6 8-9 18-8 30M136 150c6 8 9 18 8 30",
+    heart: "M128 166c4-8 18-7 18 4 0 11-18 21-18 21s-18-10-18-21c0-11 14-12 18-4z",
+    vessels: ["M128 190C128 220 127 240 126 262C116 300 100 340 94 392", "M128 262C140 300 146 340 148 392", "M113 148C94 162 74 196 52 240", "M140 148C158 162 176 196 190 240"]
+  };
+  let bodyUid = 0;
+  function buildBody(container, { interactive = false, onPick = null } = {}) {
+    const id = "b" + (++bodyUid);
+    const root = svg("svg", { viewBox: "20 10 200 410", role: interactive ? "group" : "img", "aria-label": "Illustration du corps et de sa récupération" });
+    root.append(svg("defs", {},
+      svg("linearGradient", { id: id + "skin", x1: 0, y1: 0, x2: 0, y2: 1 }, svg("stop", { offset: 0, class: "stop-a" }), svg("stop", { offset: 1, class: "stop-b" }))));
+    const skin = svg("g", {}, svg("circle", { cx: 120, cy: 58, r: 36, class: "skin" }), svg("rect", { x: 106, y: 88, width: 28, height: 22, rx: 8, class: "skin" }), svg("path", { d: SHAPES.skin, class: "skin" }));
+    skin.querySelectorAll(".skin").forEach((n) => n.setAttribute("fill", `url(#${id}skin)`));
+    root.append(skin);
+    const groups = {};
+    const make = (sysId, build) => {
+      const sys = SYSTEMS.find((x) => x.id === sysId);
+      const g = svg("g", { class: "organ" + (interactive ? " interactive" : ""), "data-organ": sysId });
+      if (interactive) {
+        g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); g.setAttribute("aria-label", sys.name);
+        const pick = (e) => { e.stopPropagation(); onPick && onPick(sysId); };
+        g.addEventListener("click", pick);
+        g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } });
+      }
+      build(g, sys.color);
+      groups[sysId] = g;
+      return g;
+    };
+    const shape = (d, cls, color) => { const p = svg("path", { d, class: cls }); if (color) p.setAttribute("fill", color); return p; };
+    root.append(make("blood", (g, c) => {
+      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, fill: "none", stroke: "transparent", "stroke-width": 18, "pointer-events": "stroke" })));
+      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "vessel-base" })));
+      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "vessel-lit lit", stroke: c })));
+      SHAPES.vessels.forEach((d) => g.append(svg("path", { d, class: "flow lit-flow" })));
+    }));
+    root.append(make("lungs", (g, c) => {
+      g.append(svg("rect", { x: 78, y: 118, width: 84, height: 94, fill: "transparent" }));
+      const inner = svg("g", { class: "breathe" });
+      [SHAPES.lungL, SHAPES.lungR].forEach((d) => { inner.append(shape(d, "base")); });
+      [SHAPES.lungL, SHAPES.lungR].forEach((d) => { inner.append(shape(d, "lit", c)); });
+      inner.append(svg("path", { d: SHAPES.lungDetail, class: "detail" }));
+      [[104, 126], [136, 124], [120, 120]].forEach(([x, y], i) => { const o = svg("circle", { cx: x, cy: y, r: 2.2, class: "o2" }); o.style.animationDelay = i * 0.9 + "s"; inner.append(o); });
+      g.append(inner);
+    }));
+    root.append(make("heart", (g, c) => {
+      const inner = svg("g", { class: "beat" });
+      inner.append(shape(SHAPES.heart, "base"), shape(SHAPES.heart, "lit", c));
+      g.append(inner);
+    }));
+    root.append(make("brain", (g, c) => {
+      g.append(shape(SHAPES.brain, "base"));
+      const lit = shape(SHAPES.brain, "lit glow", c); g.append(lit);
+      g.append(svg("path", { d: SHAPES.brainDetail, class: "detail" }));
+    }));
+    root.append(make("senses", (g, c) => {
+      const base = shape(SHAPES.senses, "base"); base.setAttribute("stroke", "currentColor"); base.setAttribute("stroke-width", "0");
+      g.append(base, shape(SHAPES.senses, "lit", c));
+      g.append(svg("rect", { x: 104, y: 66, width: 32, height: 26, fill: "transparent" }));
+    }));
+    container.replaceChildren(root);
+    let selected = null;
+    return {
+      update(hours) {
+        for (const sys of SYSTEMS) {
+          const passed = sys.stages.filter((st) => st.h <= hours).length;
+          const ratio = passed / sys.stages.length;
+          const g = groups[sys.id];
+          g.querySelectorAll(".lit").forEach((n) => { n.style.opacity = ratio ? String(0.28 + 0.72 * ratio) : "0"; });
+          g.querySelectorAll(".lit-flow").forEach((n) => { n.style.opacity = ratio ? "1" : "0"; });
+          g.querySelectorAll(".o2").forEach((n) => n.classList.toggle("on", sys.id === "lungs" && ratio > 0));
+          if (interactive) g.setAttribute("aria-label", `${sys.name} : ${passed} repère${passed > 1 ? "s" : ""} sur ${sys.stages.length}`);
+        }
+      },
+      select(sysId) {
+        selected = sysId;
+        Object.entries(groups).forEach(([k, g]) => { g.classList.toggle("selected", k === selected); if (interactive) g.setAttribute("aria-pressed", String(k === selected)); });
+      }
+    };
+  }
+  const systemProgress = (hours) => SYSTEMS.map((sys) => ({ sys, passed: sys.stages.filter((st) => st.h <= hours).length, total: sys.stages.length }));
+
+  function renderSysList(container, hours) {
+    container.replaceChildren();
+    for (const { sys, passed, total } of systemProgress(hours)) {
+      const seg = el("span", { class: "seg" });
+      seg.style.gridTemplateColumns = `repeat(${total}, 1fr)`;
+      for (let i = 0; i < total; i++) { const b = el("span", { class: i < passed ? "on" : "" }); seg.append(b); }
+      seg.style.setProperty("--c", sys.color);
+      const sw = el("span", { class: "sw" }); sw.style.background = sys.color;
+      container.append(el("li", {}, sw, el("span", { class: "nm", text: sys.name }), el("span", { class: "ct", text: `${passed}/${total}` }), seg));
+    }
+  }
+
+  /* ---------- Progression : points, niveaux, badges, série ---------- */
+  function progressCtx(s) {
+    const q = s.q || 0;
+    const lastLapse = state.lapses.filter((l) => Date.parse(l.atISO) >= q).reduce((m, l) => Math.max(m, Date.parse(l.atISO)), q);
+    return {
+      days: s.days, net: s.net, cravings: state.cravings.length, checkins: state.checkins.length,
+      challenges: state.challenges.length, lessons: state.lessons.length,
+      cleanDays: s.configured ? Math.max(0, (Date.now() - lastLapse) / DAY) : 0
+    };
+  }
+  function xpOf(c) { return Math.floor(c.days) * 10 + c.cravings * 5 + c.challenges * 15 + c.lessons * 10 + c.checkins * 5; }
+  function levelOf(xp) {
+    let i = 0;
+    LEVELS.forEach((l, k) => { if (xp >= l.xp) i = k; });
+    const cur = LEVELS[i], next = LEVELS[i + 1] || null;
+    return { n: i + 1, name: cur.name, xp, from: cur.xp, to: next ? next.xp : null, pct: next ? (xp - cur.xp) / (next.xp - cur.xp) : 1 };
+  }
+  let badgeToastLock = false;
+  function checkBadges(ctx) {
+    const fresh = BADGES.filter((b) => !state.badges[b.id] && b.test(ctx));
+    if (!fresh.length) return;
+    const now = new Date().toISOString();
+    update((n) => { fresh.forEach((b) => { n.badges[b.id] = now; }); }, { render: false });
+    if (badgeToastLock) return;
+    vibrate([20, 40, 60]);
+    showToast(fresh.length === 1 ? `Badge débloqué : ${fresh[0].name}` : `${fresh.length} badges débloqués`, "Voir", () => { location.hash = "#progres"; }, 5000);
+  }
+  function renderLevelBits(s) {
+    const ctx = progressCtx(s), lv = levelOf(xpOf(ctx));
+    $("levelChip").classList.remove("hidden");
+    $("levelChipNum").textContent = String(lv.n);
+    return { ctx, lv };
+  }
+
+  /* ---------- Accueil : extras ---------- */
+  let homeBody = null;
+  const dayIndex = (d = new Date()) => Math.floor(dateFromKey(localDateKey(d)).getTime() / DAY + 0.5);
+  function todayChallenge() { const i = dayIndex() % CHALLENGES.length; return { idx: i, text: CHALLENGES[i] }; }
+  function unlockedDays(s) { return s.configured ? Math.min(PROGRAM.length, Math.floor(s.days) + 1) : 1; }
+  function currentLesson(s) {
+    const open = unlockedDays(s);
+    for (let d = 1; d <= open; d++) if (!state.lessons.includes(d)) return d;
+    return open;
+  }
+  const MOODS = [["Très mal", -1], ["Mal", -0.5], ["Moyen", 0], ["Bien", 0.5], ["Très bien", 1]];
+  function face(curve) {
+    const y = 15.5 - curve * 2.5, c = 15.5 + curve * 3.5;
+    return svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
+      svg("circle", { cx: 12, cy: 12, r: 9.5, fill: "none", stroke: "currentColor", "stroke-width": 1.8 }),
+      svg("circle", { cx: 9, cy: 10, r: 1.2, fill: "currentColor" }), svg("circle", { cx: 15, cy: 10, r: 1.2, fill: "currentColor" }),
+      svg("path", { d: `M8 ${y} Q12 ${c} 16 ${y}`, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" }));
+  }
+  function renderHomeExtras(s) {
+    if (!homeBody) homeBody = buildBody($("bodyHome"));
+    homeBody.update(s.hours);
+    renderSysList($("sysListHome"), s.hours);
+    countTo($("stSaved"), Math.round(s.net * 100) / 100, eur);
+    countTo($("stAvoided"), s.avoided, (v) => fmtInt.format(Math.round(v)));
+    countTo($("stCravings"), s.cravings, (v) => fmtInt.format(Math.round(v)));
+
+    const { ctx, lv } = renderLevelBits(s);
+    $("lvlBadge").textContent = String(lv.n);
+    $("lvlName").textContent = `Niveau ${lv.n} · ${lv.name}`;
+    $("lvlBar").style.width = (lv.pct * 100).toFixed(1) + "%";
+    $("lvlNext").textContent = lv.to ? `${fmtInt.format(lv.xp)} points · encore ${fmtInt.format(lv.to - lv.xp)} pour le niveau ${lv.n + 1}` : `${fmtInt.format(lv.xp)} points · niveau maximal`;
+    $("streakDays").textContent = fmtInt.format(Math.floor(ctx.cleanDays));
+
+    const ch = todayChallenge(), done = state.challenges.some((c) => c.date === localDateKey());
+    $("chText").textContent = ch.text;
+    $("chCount").textContent = `${state.challenges.length} ${plural(state.challenges.length, "réussi", "réussis")}`;
+    $("chDone").textContent = done ? "Réussi aujourd'hui" : "Défi réussi";
+    $("chDone").setAttribute("aria-pressed", String(done));
+    $("chDone").closest(".challenge").classList.toggle("done", done);
+
+    const d = currentLesson(s), lesson = PROGRAM[d - 1];
+    $("ltDay").textContent = `Programme · jour ${d} sur ${PROGRAM.length}${state.lessons.includes(d) ? " · lu" : ""}`;
+    $("ltTitle").textContent = lesson.t;
+    $("ltBody").textContent = lesson.b;
+
+    const f = FACTS[dayIndex() % FACTS.length];
+    $("factText").textContent = f.t;
+    $("factSources").replaceChildren(sourceLinks(f.s));
+
+    const today = state.checkins.find((c) => c.date === localDateKey());
+    const row = $("moodRow");
+    if (!row.childElementCount) {
+      MOODS.forEach(([label, curve], i) => row.append(el("button", { type: "button", "data-mood": i + 1, "aria-pressed": "false", "aria-label": `Humeur : ${label}` }, face(curve), el("span", { text: label }))));
+      row.addEventListener("click", (e) => { const b = e.target.closest("[data-mood]"); if (b) saveMood(Number(b.dataset.mood)); });
+    }
+    row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(today ? today.mood === Number(b.dataset.mood) : false)));
+  }
+  function saveMood(v) {
+    const key = localDateKey();
+    const ok = update((n) => {
+      let c = n.checkins.find((x) => x.date === key);
+      if (!c) { c = { date: key, sleep: null, energy: null, breath: null, mood: null, craving: null, triggers: [], note: "" }; n.checkins.push(c); }
+      c.mood = v;
+    });
+    if (ok) { ciDraft = null; setNote($("moodMsg"), "Noté pour aujourd'hui. Merci.", "ok"); }
+  }
+  function toggleChallenge() {
+    const key = localDateKey(), done = state.challenges.some((c) => c.date === key);
+    const ok = update((n) => {
+      if (done) n.challenges = n.challenges.filter((c) => c.date !== key);
+      else n.challenges.push({ date: key, idx: todayChallenge().idx });
+    });
+    if (ok && !done) { vibrate(30); showToast("Défi réussi : +15 points."); }
+  }
+
+  /* ---------- Santé ---------- */
+  let healthBody = null, activeSystem = null;
+  function renderHealthV2(s) {
+    if (!healthBody) healthBody = buildBody($("bodyHealth"), { interactive: true, onPick: (id) => { activeSystem = id; renderOrganPanel(stats().hours); } });
+    healthBody.update(s.hours);
+    renderOrganPanel(s.hours);
+    const tiles = $("visibleTiles");
+    if (!tiles.childElementCount) VISIBLE_BENEFITS.forEach(([k, v]) => tiles.append(el("div", { class: "tile" }, el("strong", { text: k }), el("span", { text: v }))));
+    const dl = $("diseaseList");
+    if (!dl.childElementCount) DISEASES.forEach(([k, v]) => dl.append(el("li", {}, el("span", { text: k }), el("span", { text: v }))));
+    const wl = $("withdrawList");
+    if (!wl.childElementCount) WITHDRAWAL.forEach(([k, v]) => wl.append(el("li", {}, el("span", { text: k }), el("span", { text: v }))));
+    renderLife();
+    renderTimeline(s);
+  }
+  function renderOrganPanel(hours) {
+    if (healthBody) healthBody.select(activeSystem);
+    if (!activeSystem) return;
+    const sys = SYSTEMS.find((x) => x.id === activeSystem), sheet = ORGAN_SHEETS[activeSystem];
+    const q = quitTime();
+    const stages = el("ul", { class: "stages" });
+    stages.style.setProperty("--c", sys.color);
+    sys.stages.forEach((st) => {
+      const on = hours >= st.h;
+      const when = on ? `Franchi le ${dShort(new Date(q + st.h * HOUR))}` : `Dans ${humanDuration((st.h - hours) * HOUR)}`;
+      stages.append(el("li", { class: on ? "on" : "" }, el("i", { "aria-hidden": "true" }), el("span", {}, st.t, el("span", { class: "when" }, `${when} · `, sourceLinks(st.s)))));
+    });
+    const passed = sys.stages.filter((st) => st.h <= hours).length;
+    $("organPanel").replaceChildren(
+      el("p", { class: "eyebrow", text: `${passed} repère${passed > 1 ? "s" : ""} franchi${passed > 1 ? "s" : ""} sur ${sys.stages.length}` }),
+      el("h3", { text: sheet.title }), stages,
+      el("ul", { class: "items" }, sheet.items.map((t) => el("li", { text: t }))),
+      sheet.note ? el("p", { class: "small muted", text: sheet.note }) : "");
+  }
+  function renderLife() {
+    const box = $("lifeChart"); box.replaceChildren();
+    const age = state.profile.age;
+    let near = null;
+    if (age) near = LIFE_GAIN.reduce((a, b) => (Math.abs(b.age - age) < Math.abs(a.age - age) ? b : a));
+    LIFE_GAIN.forEach((r) => {
+      const bar = el("span"); bar.style.width = (r.years / 10) * 100 + "%";
+      box.append(el("div", { class: "life-row" + (near && near.age === r.age ? " me" : "") }, el("span", { text: `Arrêt vers ${r.age} ans` }), el("span", { class: "lb" }, bar), el("strong", { text: `+${r.years} ans` })));
+    });
+    $("lifeNote").textContent = near
+      ? `Tu as indiqué ${age} ans à l'arrêt : le repère le plus proche est ${near.age} ans, soit environ ${near.years} ans de vie gagnés en moyenne. C'est une moyenne de population, pas une prévision individuelle.`
+      : "Indique ton âge à l'arrêt dans les réglages pour voir ton repère. Ce sont des moyennes de population, pas des prévisions individuelles.";
+    $("lifeSources").replaceChildren(sourceLinks(["doll"]));
+  }
+
+  /* ---------- Programme ---------- */
+  let selDay = null;
+  function renderProgram(s) {
+    const open = unlockedDays(s), cur = currentLesson(s);
+    if (!selDay || selDay > open) selDay = cur;
+    const read = state.lessons.length;
+    $("progCount").textContent = `${read} / ${PROGRAM.length} lues`;
+    $("progBar").style.width = (read / PROGRAM.length) * 100 + "%";
+    const grid = $("dayGrid"); grid.replaceChildren();
+    PROGRAM.forEach((_, i) => {
+      const d = i + 1, done = state.lessons.includes(d), isOpen = d <= open;
+      const cls = ["day", isOpen ? "open" : "", done ? "done" : "", d === cur ? "today" : "", d === selDay ? "sel" : ""].join(" ");
+      grid.append(el("button", { class: cls, type: "button", role: "listitem", disabled: !isOpen, "aria-label": `Jour ${d}${done ? ", lu" : ""}${isOpen ? "" : ", pas encore disponible"}`, onclick: () => { selDay = d; renderProgram(stats()); $("lessonCard").scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }); }, text: String(d) }));
+    });
+    const l = PROGRAM[selDay - 1], isRead = state.lessons.includes(selDay);
+    $("lsDay").textContent = `Jour ${selDay} sur ${PROGRAM.length}`;
+    $("lsTitle").textContent = l.t; $("lsBody").textContent = l.b; $("lsAction").textContent = l.a;
+    $("lsDone").textContent = isRead ? "Leçon lue" : "J'ai lu cette leçon";
+    $("lsDone").setAttribute("aria-pressed", String(isRead));
+
+    const counts = triggerCounts(90);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
+    const list = top.length ? top : ["Café", "Stress", "Après un repas"];
+    $("planIntro").textContent = top.length ? "Construit à partir de tes déclencheurs les plus fréquents." : "Note tes déclencheurs pour personnaliser ce plan. En attendant, voici les plus courants.";
+    $("planList").replaceChildren(...list.map((t) => el("li", {}, el("strong", { text: t }), ...(TRIGGER_PLANS[t] || TRIGGER_PLANS.Autre).map((x) => el("span", { text: x })))));
+
+    $("chTotal").textContent = `${state.challenges.length} ${plural(state.challenges.length, "réussi", "réussis")}`;
+    const hist = $("chHistory"); hist.replaceChildren();
+    const ch = todayChallenge(), doneToday = state.challenges.some((c) => c.date === localDateKey());
+    hist.append(el("li", {}, el("span", { text: `Aujourd'hui : ${ch.text}` }), el("button", { class: "link-btn", type: "button", text: doneToday ? "Réussi" : "Valider", onclick: toggleChallenge })));
+    [...state.challenges].sort((a, b) => b.date.localeCompare(a.date)).filter((c) => c.date !== localDateKey()).slice(0, 10)
+      .forEach((c) => hist.append(el("li", {}, el("span", { text: CHALLENGES[c.idx] || "Défi" }), el("span", { class: "muted small", text: dShort(dateFromKey(c.date)) }))));
+  }
+  function markLesson() {
+    const d = selDay, isRead = state.lessons.includes(d);
+    const ok = update((n) => { n.lessons = isRead ? n.lessons.filter((x) => x !== d) : [...n.lessons, d]; });
+    if (ok && !isRead) { vibrate(25); showToast("Leçon lue : +10 points."); }
+  }
+
+  /* ---------- Argent : récompenses ---------- */
+  const REWARD_ICONS = {
+    coffee: "M5 9h11v5a5 5 0 01-5 5h-1a5 5 0 01-5-5zM16 10h2a2 2 0 010 4h-2M8 3v3M11 3v3",
+    cinema: "M4 8h16v11H4zM4 12h16M8 8l2-4M14 8l2-4",
+    book: "M5 4h9a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h9",
+    dinner: "M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M16 3c-2 2-2 6 0 8v10",
+    fuel: "M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16M4 21h12M7 8h6M15 9l3 2v6a1.5 1.5 0 003 0V9l-3-3",
+    shoes: "M3 16l1-6 5 1 2 3h4a5 5 0 015 4H3zM3 19h18",
+    weekend: "M3 20l9-15 9 15zM9 20l3-6 3 6",
+    bike: "M3 17a3 3 0 106 0a3 3 0 10-6 0M15 17a3 3 0 106 0a3 3 0 10-6 0M6 17l4-7h6l2 7M10 10L8 6H6M14 6h3",
+    phone: "M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2",
+    holiday: "M12 4a8 8 0 018 8H4a8 8 0 018-8zM12 12v8M9 20h6"
+  };
+  function renderRewards(s) {
+    const grid = $("rewardGrid"); grid.replaceChildren();
+    const net = Math.max(0, s.net);
+    REWARDS.forEach((r) => {
+      const n = Math.floor(net / r.price), pct = Math.min(100, (net / r.price) * 100);
+      const icon = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: REWARD_ICONS[r.id], fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+      const bar = el("span"); bar.style.width = pct + "%";
+      const label = n >= 1 ? `${fmtInt.format(n)} × ${eur(r.price)}` : `${Math.floor(pct)} % de ${eur(r.price)}`;
+      grid.append(el("div", { class: "reward" + (n >= 1 ? " ok" : "") }, icon, el("strong", { text: r.name }), el("span", { class: "rq", text: label }), el("span", { class: "rb" }, bar)));
+    });
+  }
+
+  /* ---------- Progrès ---------- */
+  function triggerCounts(days) {
+    const since = Date.now() - days * DAY, counts = new Map();
+    const add = (t) => t && counts.set(t, (counts.get(t) || 0) + 1);
+    state.cravings.filter((c) => Date.parse(c.atISO) >= since).forEach((c) => add(c.trigger));
+    state.lapses.filter((l) => Date.parse(l.atISO) >= since).forEach((l) => add(l.trigger));
+    state.checkins.filter((c) => dateFromKey(c.date).getTime() >= since).forEach((c) => c.triggers.forEach(add));
+    return counts;
+  }
+  function renderProgress(s) {
+    const { ctx, lv } = renderLevelBits(s);
+    $("lvlBigNum").textContent = String(lv.n);
+    $("lvlBigName").textContent = lv.name;
+    $("lvlBigXp").textContent = lv.to ? `${fmtInt.format(lv.xp)} points · ${fmtInt.format(lv.to - lv.xp)} avant le niveau ${lv.n + 1}` : `${fmtInt.format(lv.xp)} points · niveau maximal`;
+    $("lvlRing").setAttribute("stroke-dasharray", `${(lv.pct * 100).toFixed(1)} 100`);
+
+    const bg = $("badgeGrid"); bg.replaceChildren();
+    const got = BADGES.filter((b) => state.badges[b.id]).length;
+    $("badgeCount").textContent = `${got} / ${BADGES.length}`;
+    BADGES.forEach((b) => {
+      const on = Boolean(state.badges[b.id]);
+      const fresh = on && Date.now() - Date.parse(state.badges[b.id]) < 60000;
+      bg.append(el("div", { class: "badge" + (on ? " on" : "") + (fresh ? " fresh" : ""), role: "img", "aria-label": `${b.name} : ${b.desc}${on ? ", obtenu" : ", à débloquer"}` },
+        el("span", { class: "medal", text: b.label }), el("span", { text: b.name })));
+    });
+
+    const since = Date.now() - 7 * DAY, sinceKey = localDateKey(new Date(since + DAY));
+    const wkCrav = state.cravings.filter((c) => Date.parse(c.atISO) >= since).length;
+    const wkLapse = state.lapses.filter((l) => Date.parse(l.atISO) >= since).reduce((a, l) => a + l.count, 0);
+    const moods = state.checkins.filter((c) => c.date >= sinceKey && c.mood !== null).map((c) => c.mood);
+    const wkCh = state.challenges.filter((c) => c.date >= sinceKey).length;
+    const wkSaved = s.configured ? dailyCost() * Math.min(7, s.days) : 0;
+    $("weekGrid").replaceChildren(...[
+      [eur(wkSaved), "non dépensés en tabac"], [String(wkCrav), plural(wkCrav, "envie surmontée", "envies surmontées")],
+      [String(wkLapse), plural(wkLapse, "cigarette en écart", "cigarettes en écart")], [moods.length ? fmtDec1.format(moods.reduce((a, b) => a + b, 0) / moods.length) + " / 5" : "—", "humeur moyenne"],
+      [String(wkCh), plural(wkCh, "défi réussi", "défis réussis")], [String(Math.floor(ctx.cleanDays)), "jours sans écart"]
+    ].map(([v, l]) => el("div", { class: "wk" }, el("b", { text: v }), el("span", { text: l }))));
+
+    const totalC = state.cravings.length, totalL = state.lapses.length, rate = totalC + totalL ? totalC / (totalC + totalL) : 0;
+    const ring = svg("svg", { viewBox: "0 0 84 84", role: "img", "aria-label": `Taux de réussite : ${Math.round(rate * 100)} %` },
+      svg("circle", { cx: 42, cy: 42, r: 34, fill: "none", class: "t", "stroke-width": 9 }),
+      svg("circle", { cx: 42, cy: 42, r: 34, fill: "none", class: "f", "stroke-width": 9, "stroke-linecap": "round", pathLength: 100, "stroke-dasharray": `${(rate * 100).toFixed(1)} 100`, transform: "rotate(-90 42 42)" }));
+    const tx = svg("text", { x: 42, y: 49, "text-anchor": "middle" }); tx.textContent = totalC + totalL ? `${Math.round(rate * 100)} %` : "—"; ring.append(tx);
+    $("successRing").replaceChildren(ring);
+    $("successText").textContent = totalC + totalL ? `${totalC} ${plural(totalC, "envie surmontée", "envies surmontées")} pour ${totalL} ${plural(totalL, "écart", "écarts")}. Chaque envie traversée affaiblit l'habitude.` : "Utilise le bouton « J'ai envie de fumer » : chaque envie surmontée s'affichera ici.";
+
+    const hours = new Array(24).fill(0);
+    state.cravings.forEach((c) => hours[new Date(c.atISO).getHours()]++);
+    const hMax = Math.max(1, ...hours);
+    $("hourBars").replaceChildren(...hours.map((v, h) => { const b = el("span", { class: v ? "" : "zero", title: `${h} h : ${v}` }); b.style.height = Math.max(2, (v / hMax) * 100) + "%"; return b; }));
+    if (!$("hourBars").nextElementSibling || !$("hourBars").nextElementSibling.classList.contains("hour-axis"))
+      $("hourBars").after(el("div", { class: "hour-axis" }, el("span", { text: "0 h" }), el("span", { text: "6 h" }), el("span", { text: "12 h" }), el("span", { text: "18 h" }), el("span", { text: "23 h" })));
+
+    const days = Array.from({ length: 7 }, () => [0, 0]);
+    const wd = (d) => (new Date(d).getDay() + 6) % 7;
+    state.cravings.forEach((c) => days[wd(c.atISO)][0]++);
+    state.lapses.forEach((l) => days[wd(l.atISO)][1]++);
+    drawPairBars($("dayBars"), days, ["L", "M", "M", "J", "V", "S", "D"]);
+
+    const weeks = Array.from({ length: 8 }, () => [0, 0]), now = Date.now();
+    state.cravings.forEach((c) => { const k = Math.floor((now - Date.parse(c.atISO)) / (7 * DAY)); if (k >= 0 && k < 8) weeks[7 - k][0]++; });
+    state.lapses.forEach((l) => { const k = Math.floor((now - Date.parse(l.atISO)) / (7 * DAY)); if (k >= 0 && k < 8) weeks[7 - k][1]++; });
+    drawPairBars($("weekBars"), weeks, ["S-7", "", "", "", "", "", "", "Cette sem."]);
+
+    renderJournal(s);
+  }
+  function drawPairBars(box, data, labels) {
+    const max = Math.max(1, ...data.flat());
+    box.replaceChildren(...data.map(([w, l], i) => {
+      const a = el("span", { class: "w", title: `${w} envie(s) surmontée(s)` }); a.style.height = Math.max(2, (w / max) * 100) + "%";
+      const b = el("span", { class: "l", title: `${l} écart(s)` }); b.style.height = Math.max(2, (l / max) * 100) + "%";
+      return el("div", { class: "col", "aria-label": `${labels[i] || ""} : ${w} envies surmontées, ${l} écarts` }, a, b);
+    }));
+    let axis = box.nextElementSibling;
+    if (!axis || !axis.classList.contains("axis-row")) { axis = el("div", { class: "axis-row" }); box.after(axis); }
+    axis.style.gridTemplateColumns = `repeat(${data.length}, minmax(0, 1fr))`;
+    axis.replaceChildren(...labels.map((t) => el("span", { text: t })));
+  }
+
+  /* ---------- Confettis ---------- */
+  function confetti(canvas) {
+    if (reduceMotion()) return;
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+    const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
+    const colors = ["#d6bd83", "#a8c69b", "#e8576b", "#a993e6", "#f3f1e9"];
+    const parts = Array.from({ length: 140 }, () => ({ x: r.width / 2 + (Math.random() - 0.5) * 60, y: r.height * 0.25, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3,
+      s: 4 + Math.random() * 5, c: colors[Math.floor(Math.random() * colors.length)], a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3 }));
+    const start = performance.now();
+    const frame = (t) => {
+      const k = (t - start) / 2400;
+      ctx.clearRect(0, 0, r.width, r.height);
+      parts.forEach((p) => { p.vy += 0.22; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+        ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); });
+      if (k < 1) requestAnimationFrame(frame); else ctx.clearRect(0, 0, r.width, r.height);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Jeu des bulles (SOS) ---------- */
+  let bubbleRun = null;
+  function startBubbles() {
+    const cv = $("bubbleCanvas"), ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    let bubbles = [], pops = [], score = 0, last = performance.now(), spawn = 0, running = true;
+    const colors = ["#d6bd83", "#a8c69b", "#8fb3d9", "#d99ac2"];
+    $("bubbleScore").textContent = "0 bulle";
+    const hit = (e) => {
+      const r = cv.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const b = bubbles[i];
+        if ((x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 14) ** 2) {
+          bubbles.splice(i, 1); pops.push({ x: b.x, y: b.y, r: b.r, t: 0, c: b.c }); score++;
+          $("bubbleScore").textContent = `${score} ${plural(score, "bulle", "bulles")}`;
+          vibrate(8); break;
+        }
+      }
+    };
+    cv.addEventListener("pointerdown", hit);
+    const frame = (t) => {
+      if (!running) return;
+      const dt = Math.min(50, t - last); last = t; spawn -= dt;
+      if (spawn <= 0) { const r = 26 + Math.random() * 30; bubbles.push({ x: r + Math.random() * (W - 2 * r), y: H + r, r, v: 0.05 + Math.random() * 0.07, w: Math.random() * 6, c: colors[Math.floor(Math.random() * colors.length)] }); spawn = 520; }
+      ctx.clearRect(0, 0, W, H);
+      bubbles = bubbles.filter((b) => b.y + b.r > -10);
+      bubbles.forEach((b) => {
+        b.y -= b.v * dt; b.w += dt * 0.002;
+        const x = b.x + Math.sin(b.w) * 10;
+        const g = ctx.createRadialGradient(x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1, x, b.y, b.r);
+        g.addColorStop(0, "rgba(255,255,255,.85)"); g.addColorStop(0.35, b.c + "cc"); g.addColorStop(1, b.c + "55");
+        ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+        b.x = x - Math.sin(b.w) * 10;
+      });
+      pops = pops.filter((p) => p.t < 1);
+      pops.forEach((p) => { p.t += dt / 300; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + p.t), 0, Math.PI * 2); ctx.strokeStyle = p.c; ctx.globalAlpha = 1 - p.t; ctx.lineWidth = 4; ctx.stroke(); ctx.globalAlpha = 1; });
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    bubbleRun = () => { running = false; cv.removeEventListener("pointerdown", hit); ctx.clearRect(0, 0, W, H); };
+  }
+  function stopBubbles() { if (bubbleRun) { bubbleRun(); bubbleRun = null; } }
+  function setSosMode(game) {
+    $("sosModeBreath").setAttribute("aria-checked", String(!game));
+    $("sosModeGame").setAttribute("aria-checked", String(game));
+    $("breath").classList.toggle("hidden", game);
+    $("breathCue").classList.toggle("hidden", game);
+    $("bubbleWrap").classList.toggle("hidden", !game);
+    if (game) startBubbles(); else stopBubbles();
+  }
+
+  function bindV2() {
+    $("chDone").addEventListener("click", toggleChallenge);
+    $("lsDone").addEventListener("click", markLesson);
+    $("sosModeBreath").addEventListener("click", () => setSosMode(false));
+    $("sosModeGame").addEventListener("click", () => setSosMode(true));
+  }
+
   /* ---------- Événements ---------- */
   function bind() {
     window.addEventListener("hashchange", route);
-    $("settingsBtn").addEventListener("click", () => { location.hash = "#settings"; });
+    $("settingsBtn").addEventListener("click", () => { location.hash = "#reglages"; });
     $("bannerClose").addEventListener("click", () => $("banner").classList.add("hidden"));
     document.addEventListener("click", (e) => {
       const go = e.target.closest("[data-go]"); if (go) { location.hash = "#" + go.dataset.go; return; }
@@ -1165,11 +1666,7 @@
       $("tlFilters").querySelectorAll(".chip").forEach((c) => { const on = c === b; c.classList.toggle("active", on); c.setAttribute("aria-selected", String(on)); });
       render();
     });
-    document.querySelectorAll(".zone").forEach((z) => {
-      const pick = () => { activeOrgan = z.dataset.organ; renderOrgan(stats().hours); };
-      z.addEventListener("click", (e) => { e.stopPropagation(); pick(); });
-      z.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
-    });
+    bindV2();
 
     // Argent
     $("addGoalBtn").addEventListener("click", () => openGoal(null));
@@ -1188,6 +1685,7 @@
     $("sQuit").addEventListener("input", () => updateQuitNote("sQuit", "sQuitNote"));
     $("sTheme").addEventListener("change", () => update((n) => { n.settings.theme = $("sTheme").value; }));
     $("sBackupRemind").addEventListener("change", () => update((n) => { n.settings.backupReminder = $("sBackupRemind").checked; }));
+    $("sVibrate").addEventListener("change", () => update((n) => { n.settings.vibrate = $("sVibrate").checked; }));
     $("sNotif").addEventListener("change", async () => {
       const box = $("sNotif");
       if (box.checked) {
@@ -1204,7 +1702,7 @@
     $("resetBtn").addEventListener("click", resetAll);
 
     // Rafraîchissement : compteur chaque seconde si visible, rendu complet toutes les 30 s et au retour au premier plan
-    setInterval(() => { if (!document.hidden && currentView === "today") renderCounter(stats()); }, 1000);
+    setInterval(() => { if (!document.hidden && currentView === "accueil") renderCounter(stats()); }, 1000);
     setInterval(() => { if (!document.hidden && !document.querySelector("dialog[open]")) render(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
     window.addEventListener("storage", (e) => { if (e.key === KEY) { state = load().s; render(); } });

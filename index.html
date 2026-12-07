@@ -4,26 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'">
-<meta name="description" content="Suis ton arrêt du tabac : temps sans fumer, argent économisé, jalons de santé sourcés, aide en cas d'envie. Données sur ton appareil uniquement.">
-<meta name="theme-color" content="#121411" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Suis ton arrêt du tabac : corps qui récupère, argent économisé, programme de 30 jours, défis, badges et aide immédiate en cas d'envie. Données sur ton appareil uniquement.">
+<meta name="theme-color" content="#101310" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f4f1e8" media="(prefers-color-scheme: light)">
 <meta name="color-scheme" content="dark light">
 <title>Cap sans tabac</title>
 <!--
-  Cap sans tabac — PWA autonome, version 1.0.0
-  Données stockées uniquement sur l'appareil (localStorage). Aucun serveur, aucun traceur.
-  Les repères de santé sont des jalons de population sourcés (OMS, CDC, NHS, Tabac Info Service, Cochrane) :
-  ils ne mesurent pas l'état de santé de l'utilisateur. Ce n'est pas un dispositif médical.
+  Cap sans tabac — PWA autonome, version 2.0.0
+  Données stockées uniquement sur l'appareil. Aucun serveur, aucun traceur.
+  Repères de santé sourcés (OMS, CDC, NHS, Tabac Info Service, Cochrane, Doll 2004) : ils ne mesurent pas l'état de santé.
+  Ce n'est pas un dispositif médical.
 -->
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css">
-<script src="js/data.js" defer></script>
-<script src="js/app.js" defer></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<script src="data.js" defer></script>
+<script src="content.js" defer></script>
+<script src="app.js" defer></script>
 </head>
 <body>
+<svg class="defs" aria-hidden="true" focusable="false"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c69b"/><stop offset="1" stop-color="#d6bd83"/></linearGradient></defs></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 
 <header class="topbar">
@@ -32,6 +34,7 @@
     <span>Cap sans tabac</span>
   </div>
   <div class="topbar-actions">
+    <button class="level-chip hidden" id="levelChip" type="button" data-go="progres" aria-label="Mon niveau"><span id="levelChipNum">1</span></button>
     <button class="icon-btn hidden" id="installBtn" type="button" aria-label="Installer l'application">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -50,11 +53,12 @@
 
   <!-- ACCUEIL GUIDÉ -->
   <section class="view hidden" id="view-onboarding" aria-labelledby="obTitle">
+    <div class="ob-hero" aria-hidden="true"><div id="obBody" class="ob-body"></div></div>
     <div class="ob-steps" aria-hidden="true"><span class="dot active"></span><span class="dot"></span><span class="dot"></span></div>
     <div class="ob-step" data-step="1">
       <p class="eyebrow">Étape 1 sur 3</p>
       <h1 id="obTitle">Quand as-tu fumé ta dernière cigarette ?</h1>
-      <p class="muted">Tout commence à cet instant. Tu pourras le modifier plus tard.</p>
+      <p class="muted">Ton corps commence à récupérer dès cet instant. Tu pourras modifier la date plus tard.</p>
       <label for="obQuit">Date et heure</label>
       <input id="obQuit" type="datetime-local">
       <p class="field-note" id="obQuitNote" aria-live="polite"></p>
@@ -91,13 +95,14 @@
     </div>
   </section>
 
-  <!-- AUJOURD'HUI -->
-  <section class="view" id="view-today" aria-labelledby="todayH">
+  <!-- ACCUEIL -->
+  <section class="view" id="view-accueil" aria-labelledby="todayH">
     <h1 class="sr-only" id="todayH">Aujourd'hui</h1>
+
     <div class="card hero">
       <div class="hero-text">
         <p class="eyebrow">Sans tabac depuis</p>
-        <p class="counter" id="counterDays" aria-live="off">—</p>
+        <p class="counter" id="counterDays">—</p>
         <p class="counter-sub" id="counterHms">&nbsp;</p>
         <p class="muted small" id="quitLine"></p>
       </div>
@@ -119,12 +124,39 @@
       <button class="btn ghost" type="button" id="lapseBtn">J'ai fumé</button>
     </div>
 
+    <article class="card body-today">
+      <div class="card-head"><h2>Ton corps aujourd'hui</h2><button class="link-btn" type="button" data-go="sante">Détails</button></div>
+      <div class="body-split">
+        <div class="body-art" id="bodyHome"></div>
+        <ul class="sys-list" id="sysListHome"></ul>
+      </div>
+      <p class="disclaimer">Les couleurs suivent les repères documentés que tu as franchis. Elles ne mesurent pas ton état de santé.</p>
+    </article>
+
     <div class="stats">
-      <button class="card stat" type="button" data-go="money"><span class="eyebrow">Économie nette</span><span class="stat-val green" id="stSaved">0,00 €</span><span class="muted small" id="stSavedSub"></span></button>
+      <button class="card stat" type="button" data-go="argent"><span class="eyebrow">Économie nette</span><span class="stat-val green" id="stSaved">0,00 €</span><span class="muted small" id="stSavedSub"></span></button>
       <div class="card stat"><span class="eyebrow" id="stAvoidedLabel">Cigarettes évitées</span><span class="stat-val" id="stAvoided">0</span><span class="muted small" id="stPacks"></span></div>
       <div class="card stat"><span class="eyebrow">Temps libéré</span><span class="stat-val" id="stTime">0 h</span><span class="muted small" id="stTimeSub">estimation</span></div>
-      <button class="card stat" type="button" data-go="journal"><span class="eyebrow">Envies surmontées</span><span class="stat-val gold" id="stCravings">0</span><span class="muted small" id="stCravingsSub"></span></button>
+      <button class="card stat" type="button" data-go="progres"><span class="eyebrow">Envies surmontées</span><span class="stat-val gold" id="stCravings">0</span><span class="muted small" id="stCravingsSub"></span></button>
     </div>
+
+    <button class="card level-strip" type="button" data-go="progres" aria-label="Voir mon niveau et mes badges">
+      <span class="lvl-badge" id="lvlBadge">1</span>
+      <span class="lvl-text"><span class="eyebrow" id="lvlName">Niveau 1</span><span class="xpbar"><span id="lvlBar"></span></span><span class="muted small" id="lvlNext"></span></span>
+      <span class="streak"><strong id="streakDays">0</strong><span class="muted small">jours sans écart</span></span>
+    </button>
+
+    <article class="card challenge">
+      <div class="card-head"><p class="eyebrow">Défi du jour</p><span class="pill" id="chCount"></span></div>
+      <h2 id="chText">—</h2>
+      <button class="btn primary block" type="button" id="chDone">Défi réussi</button>
+    </article>
+
+    <article class="card lesson-teaser">
+      <div class="card-head"><p class="eyebrow" id="ltDay">Programme</p><button class="link-btn" type="button" data-go="programme">Ouvrir</button></div>
+      <h2 id="ltTitle">—</h2>
+      <p class="muted" id="ltBody"></p>
+    </article>
 
     <article class="card" id="nowCard">
       <div class="card-head"><p class="eyebrow" id="nowEyebrow">Ton repère du moment</p><span class="pill" id="nowPill"></span></div>
@@ -132,7 +164,18 @@
       <p id="nowBody" class="body-text"></p>
       <p class="sources" id="nowSources"></p>
       <div id="windowsBox" class="windows"></div>
-      <p class="disclaimer">Repères moyens issus de la santé publique. Ils ne mesurent pas ton état de santé.</p>
+    </article>
+
+    <article class="card fact">
+      <p class="eyebrow">Le savais-tu ?</p>
+      <p class="fact-text" id="factText"></p>
+      <p class="sources" id="factSources"></p>
+    </article>
+
+    <article class="card mood-quick">
+      <div class="card-head"><h2>Comment tu te sens ?</h2><button class="link-btn" type="button" data-go="progres">Journal</button></div>
+      <div class="mood-row" id="moodRow" role="group" aria-label="Humeur du jour"></div>
+      <p class="field-note" id="moodMsg" aria-live="polite"></p>
     </article>
 
     <article class="card reason hidden" id="reasonCard">
@@ -141,7 +184,7 @@
     </article>
 
     <article class="card hidden" id="goalTeaser">
-      <div class="card-head"><p class="eyebrow">Ton projet</p><button class="link-btn" type="button" data-go="money">Voir</button></div>
+      <div class="card-head"><p class="eyebrow">Ton projet</p><button class="link-btn" type="button" data-go="argent">Voir</button></div>
       <h2 id="gtName"></h2>
       <div class="progress"><span id="gtBar"></span></div>
       <p class="muted small" id="gtText"></p>
@@ -149,33 +192,20 @@
   </section>
 
   <!-- SANTÉ -->
-  <section class="view hidden" id="view-health" aria-labelledby="healthH">
+  <section class="view hidden" id="view-sante" aria-labelledby="healthH">
     <h1 id="healthH" class="view-title">Ton corps récupère</h1>
-    <p class="muted lead">Touche une zone pour voir ce que disent les sources, et ce qu'elles ne disent pas.</p>
+    <p class="muted lead">Touche un organe : les repères franchis s'allument, avec leurs sources.</p>
     <div class="card body-card">
-      <svg class="body-map" viewBox="0 0 200 300" role="group" aria-label="Silhouette interactive">
-        <g class="zone" data-organ="mind" tabindex="0" role="button" aria-label="Moral et sommeil">
-          <circle cx="100" cy="42" r="28"/>
-        </g>
-        <g class="zone" data-organ="senses" tabindex="0" role="button" aria-label="Goût et odorat">
-          <ellipse cx="100" cy="54" rx="10" ry="7"/>
-        </g>
-        <path class="silhouette" d="M100 76c-30 0-52 14-56 40l-8 70c-1 8 10 10 12 2l10-56v148c0 10 14 10 15 0l9-90h36l9 90c1 10 15 10 15 0V132l10 56c2 8 13 6 12-2l-8-70c-4-26-26-40-56-40z"/>
-        <g class="zone" data-organ="lungs" tabindex="0" role="button" aria-label="Poumons et bronches">
-          <rect class="hit" x="66" y="96" width="68" height="56" rx="10"/>
-          <path d="M92 98c-14 2-24 16-24 36 0 12 6 16 14 14 8-2 10-8 10-16zM108 98c14 2 24 16 24 36 0 12-6 16-14 14-8-2-10-8-10-16z"/>
-        </g>
-        <g class="zone" data-organ="heart" tabindex="0" role="button" aria-label="Cœur et circulation">
-          <path d="M104 132c4-6 14-5 14 3 0 8-14 16-14 16s-14-8-14-16c0-8 10-9 14-3z"/>
-        </g>
-        <g class="zone" data-organ="blood" tabindex="0" role="button" aria-label="Oxygène et sang">
-          <circle cx="100" cy="180" r="14"/>
-        </g>
-      </svg>
+      <div class="body-art big" id="bodyHealth"></div>
       <div class="organ-panel" id="organPanel" aria-live="polite">
-        <p class="eyebrow">Sélectionne une zone</p>
-        <p class="muted">Cœur, poumons, sens, moral ou oxygène.</p>
+        <p class="eyebrow">Sélectionne un organe</p>
+        <p class="muted">Cœur, poumons, sang, cerveau, goût et odorat.</p>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>Ce que tu vas remarquer</h2>
+      <div class="tiles" id="visibleTiles"></div>
     </div>
 
     <div class="card">
@@ -187,12 +217,57 @@
         <button class="chip" role="tab" aria-selected="false" data-range="long" type="button">Long terme</button>
       </div>
       <ol class="timeline" id="timeline"></ol>
-      <p class="disclaimer">Aucun bénéfice n'est affiché pour une durée que les sources ne documentent pas. Entre deux jalons, l'application montre les périodes d'évolution connues.</p>
+    </div>
+
+    <div class="card">
+      <h2>Années de vie gagnées</h2>
+      <p class="muted small">Gain moyen d'espérance de vie selon l'âge à l'arrêt, dans le suivi de 50 ans des médecins britanniques.</p>
+      <div class="life" id="lifeChart"></div>
+      <p class="small" id="lifeNote"></p>
+      <p class="sources" id="lifeSources"></p>
+    </div>
+
+    <div class="card">
+      <h2>Les maladies dont le risque baisse</h2>
+      <ul class="kv" id="diseaseList"></ul>
+      <p class="disclaimer">Le risque ne revient pas à zéro d'un coup : il dépend des années de tabagisme et de l'état de santé initial. Chaque année sans tabac compte.</p>
+    </div>
+
+    <div class="card">
+      <h2>Le sevrage : normal et temporaire</h2>
+      <ul class="kv" id="withdrawList"></ul>
+      <p class="alert">Douleur thoracique, essoufflement inhabituel ou crachats de sang : ce n'est pas le sevrage. Appelle le 15 ou le 112, ou consulte rapidement.</p>
+    </div>
+  </section>
+
+  <!-- PROGRAMME -->
+  <section class="view hidden" id="view-programme" aria-labelledby="progH">
+    <h1 id="progH" class="view-title">Ton programme</h1>
+    <div class="card">
+      <div class="card-head"><h2>30 jours pour reprendre la main</h2><span class="pill" id="progCount"></span></div>
+      <div class="progress"><span id="progBar"></span></div>
+      <div class="day-grid" id="dayGrid" role="list"></div>
+    </div>
+    <article class="card lesson" id="lessonCard" aria-live="polite">
+      <p class="eyebrow" id="lsDay"></p>
+      <h2 id="lsTitle"></h2>
+      <p class="body-text" id="lsBody"></p>
+      <div class="action"><p class="eyebrow">À faire</p><p id="lsAction"></p></div>
+      <button class="btn primary block" type="button" id="lsDone">J'ai lu cette leçon</button>
+    </article>
+    <div class="card">
+      <h2>Ton plan anti-envie</h2>
+      <p class="muted small" id="planIntro"></p>
+      <ul class="plan" id="planList"></ul>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Tes défis</h2><span class="pill" id="chTotal"></span></div>
+      <ul class="plain-list" id="chHistory"></ul>
     </div>
   </section>
 
   <!-- ARGENT -->
-  <section class="view hidden" id="view-money" aria-labelledby="moneyH">
+  <section class="view hidden" id="view-argent" aria-labelledby="moneyH">
     <h1 id="moneyH" class="view-title">Ton argent</h1>
     <div class="card">
       <p class="eyebrow">Économie nette depuis l'arrêt</p>
@@ -205,30 +280,60 @@
       <p class="muted small" id="mDaily"></p>
       <div class="chart" id="moneyChart" aria-hidden="true"></div>
     </div>
-
+    <div class="card">
+      <h2>Ce que tu pourrais t'offrir</h2>
+      <p class="muted small">Avec ton économie actuelle. Prix indicatifs, à titre d'illustration.</p>
+      <div class="rewards" id="rewardGrid"></div>
+    </div>
     <div class="card">
       <h2>Projections</h2>
       <p class="muted small">Montants cumulés depuis ton arrêt, si tu continues sans fumer, au rythme actuel.</p>
       <div class="proj" id="projGrid"></div>
     </div>
-
     <div class="card">
       <div class="card-head"><h2>Mes projets</h2><button class="btn small" type="button" id="addGoalBtn">Ajouter</button></div>
       <ul class="goal-list" id="goalList"></ul>
     </div>
-
     <div class="card">
       <div class="card-head"><h2>Substituts et aides</h2><button class="btn small" type="button" id="addSubBtn">Ajouter</button></div>
-      <p class="muted small">Patchs, gommes, consultations : leur coût est déduit de ton économie pour un calcul honnête.</p>
+      <p class="muted small">Leur coût est déduit de ton économie pour un calcul honnête. Ceux de la liste officielle sont remboursés à 65 % sur prescription.</p>
       <ul class="plain-list" id="subList"></ul>
     </div>
   </section>
 
-  <!-- JOURNAL -->
-  <section class="view hidden" id="view-journal" aria-labelledby="journalH">
-    <h1 id="journalH" class="view-title">Ton journal</h1>
+  <!-- PROGRÈS -->
+  <section class="view hidden" id="view-progres" aria-labelledby="progressH">
+    <h1 id="progressH" class="view-title">Tes progrès</h1>
+    <div class="card level-card">
+      <div class="lvl-big"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" id="lvlRing" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/></svg><span id="lvlBigNum">1</span></div>
+      <div><p class="eyebrow">Niveau</p><h2 id="lvlBigName">Premier pas</h2><p class="muted small" id="lvlBigXp"></p><p class="small muted">Points : 10 par jour, 5 par envie surmontée, 15 par défi, 10 par leçon, 5 par ressenti.</p></div>
+    </div>
     <div class="card">
-      <div class="card-head"><h2>Comment tu te sens aujourd'hui ?</h2><span class="pill" id="ciDate"></span></div>
+      <div class="card-head"><h2>Badges</h2><span class="pill" id="badgeCount"></span></div>
+      <div class="badges" id="badgeGrid"></div>
+    </div>
+    <div class="card">
+      <h2>Ta semaine</h2>
+      <div class="week" id="weekGrid"></div>
+    </div>
+    <div class="card">
+      <h2>Tes envies à la loupe</h2>
+      <div class="success"><div class="success-ring" id="successRing"></div><p class="small" id="successText"></p></div>
+      <p class="label">Par heure de la journée</p>
+      <div class="hourbars" id="hourBars"></div>
+      <p class="label">Par jour de la semaine</p>
+      <div class="daybars" id="dayBars"></div>
+      <p class="label">Sur les 8 dernières semaines</p>
+      <div class="weekbars" id="weekBars"></div>
+      <div class="legend2"><span><i class="lg-win"></i>Envies surmontées</span><span><i class="lg-lapse"></i>Écarts</span></div>
+    </div>
+    <div class="card">
+      <h2>Tes déclencheurs</h2>
+      <p class="muted small" id="trigSummary"></p>
+      <ul class="bars" id="trigBars"></ul>
+    </div>
+    <div class="card" id="journalCard">
+      <div class="card-head"><h2>Journal du jour</h2><span class="pill" id="ciDate"></span></div>
       <p class="muted small">Ton ressenti, pas une mesure médicale. Touche une note de 1 à 5.</p>
       <div id="ciScales"></div>
       <p class="label">Ce qui t'a donné envie aujourd'hui</p>
@@ -238,19 +343,11 @@
       <button class="btn primary block" type="button" id="ciSave">Enregistrer</button>
       <p class="field-note" id="ciMsg" aria-live="polite"></p>
     </div>
-
     <div class="card">
       <h2>Ton évolution sur 30 jours</h2>
       <div class="chart" id="journalChart"></div>
       <div class="legend" id="journalLegend"></div>
     </div>
-
-    <div class="card">
-      <h2>Tes déclencheurs</h2>
-      <p class="muted small" id="trigSummary"></p>
-      <ul class="bars" id="trigBars"></ul>
-    </div>
-
     <div class="card">
       <h2>Historique</h2>
       <ul class="history" id="historyList"></ul>
@@ -258,9 +355,8 @@
   </section>
 
   <!-- RÉGLAGES -->
-  <section class="view hidden" id="view-settings" aria-labelledby="settingsH">
+  <section class="view hidden" id="view-reglages" aria-labelledby="settingsH">
     <h1 id="settingsH" class="view-title">Réglages</h1>
-
     <form class="card" id="profileForm" novalidate>
       <h2>Ma consommation</h2>
       <div class="segmented" role="radiogroup" aria-label="Produit" id="sProduct"></div>
@@ -269,6 +365,7 @@
         <div><label for="sSize" id="sSizeLabel">Cigarettes par paquet</label><input id="sSize" type="number" inputmode="numeric" min="1" max="100" step="1"></div>
         <div><label for="sPrice" id="sPriceLabel">Prix du paquet (€)</label><input id="sPrice" type="text" inputmode="decimal" autocomplete="off"></div>
         <div><label for="sMinutes">Minutes par cigarette</label><input id="sMinutes" type="number" inputmode="numeric" min="1" max="30" step="1"></div>
+        <div><label for="sAge">Âge à l'arrêt (facultatif)</label><input id="sAge" type="number" inputmode="numeric" min="12" max="100" step="1"></div>
       </div>
       <label for="sQuit">Date et heure de la dernière cigarette</label>
       <input id="sQuit" type="datetime-local">
@@ -278,16 +375,15 @@
       <button class="btn primary block" type="submit">Enregistrer</button>
       <p class="field-note" id="profileMsg" aria-live="polite"></p>
     </form>
-
     <div class="card">
       <h2>Affichage et rappels</h2>
       <label for="sTheme">Thème</label>
       <select id="sTheme"><option value="auto">Automatique</option><option value="dark">Sombre</option><option value="light">Clair</option></select>
       <div class="switch-row"><label for="sNotif">Notifier les jalons franchis</label><input type="checkbox" id="sNotif" role="switch"></div>
       <p class="field-note">Sans serveur, les notifications partent quand l'application est ouverte ou en arrière-plan récent.</p>
+      <div class="switch-row"><label for="sVibrate">Vibrations de célébration</label><input type="checkbox" id="sVibrate" role="switch"></div>
       <div class="switch-row"><label for="sBackupRemind">Rappel de sauvegarde mensuel</label><input type="checkbox" id="sBackupRemind" role="switch"></div>
     </div>
-
     <div class="card">
       <h2>Sauvegarde</h2>
       <p class="muted small">Tes données ne quittent jamais ce téléphone. Exporte-les régulièrement pour pouvoir les restaurer.</p>
@@ -296,20 +392,17 @@
       <input type="file" id="importFile" accept="application/json,.json" class="hidden">
       <p class="small muted" id="storageInfo"></p>
     </div>
-
     <div class="card">
       <h2>Mes tentatives</h2>
       <ul class="plain-list" id="attemptList"></ul>
       <button class="btn ghost block" type="button" id="restartBtn">Recommencer le compteur</button>
     </div>
-
     <div class="card">
       <h2>Sources et limites</h2>
       <ul class="plain-list" id="sourceList"></ul>
       <p class="disclaimer">Cap sans tabac n'est pas un dispositif médical et ne remplace pas un professionnel de santé. Tabac Info Service accompagne gratuitement au 39 89, du lundi au samedi de 8 h à 20 h (prix d'un appel). En cas de douleur thoracique ou de difficulté respiratoire importante : 15 ou 112.</p>
       <p class="small muted" id="versionLine"></p>
     </div>
-
     <div class="card danger-zone">
       <h2>Zone sensible</h2>
       <p class="muted small">Efface toutes les données de cet appareil. Exporte d'abord une sauvegarde.</p>
@@ -319,14 +412,16 @@
 </main>
 
 <nav class="tabbar" id="tabbar" aria-label="Navigation principale">
-  <a href="#today" data-tab="today" class="tab active" aria-current="page">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Aujourd'hui</span></a>
-  <a href="#health" data-tab="health" class="tab">
+  <a href="#accueil" data-tab="accueil" class="tab active" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4.5v-6h-5v6H5a1 1 0 01-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Accueil</span></a>
+  <a href="#sante" data-tab="sante" class="tab">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Santé</span></a>
-  <a href="#money" data-tab="money" class="tab">
+  <a href="#programme" data-tab="programme" class="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4M8.5 14.5l2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Programme</span></a>
+  <a href="#argent" data-tab="argent" class="tab">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6.5A6.5 6.5 0 1017 17.5M4 10.5h9M4 13.5h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Argent</span></a>
-  <a href="#journal" data-tab="journal" class="tab">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h10.5a1.5 1.5 0 011.5 1.5v15l-3-2-3 2-3-2-3 2V5A1.5 1.5 0 016 3.5zM9 8.5h6M9 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Journal</span></a>
+  <a href="#progres" data-tab="progres" class="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 01-10 0zM7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3M12 13v4M8 21h8M9 17h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Progrès</span></a>
 </nav>
 
 <div class="toast hidden" id="toast" role="status" aria-live="polite"><span id="toastText"></span><button class="link-btn" type="button" id="toastAction"></button></div>
@@ -334,10 +429,16 @@
 <!-- DIALOGUES -->
 <dialog id="dlgSos" class="sheet full" aria-labelledby="sosTitle">
   <div class="sos-inner">
-    <button class="icon-btn close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-    <p class="eyebrow">Respire avec le cercle</p>
+    <div class="sos-top">
+      <div class="segmented two" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" aria-checked="true" id="sosModeBreath">Respirer</button>
+        <button type="button" role="tab" aria-checked="false" id="sosModeGame">Jeu des bulles</button>
+      </div>
+      <button class="icon-btn close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
     <h2 id="sosTitle">L'envie va passer</h2>
-    <div class="breath" id="breath" aria-hidden="true"><span></span></div>
+    <div class="breath" id="breath" aria-hidden="true"><span></span><i></i></div>
+    <div class="bubble-wrap hidden" id="bubbleWrap"><canvas id="bubbleCanvas" width="600" height="600" aria-label="Touche les bulles pour les éclater"></canvas><p class="bubble-score" id="bubbleScore">0 bulle</p></div>
     <p class="breath-cue" id="breathCue" aria-live="polite">Inspire</p>
     <p class="sos-timer" id="sosTimer" role="timer">5:00</p>
     <p class="sos-reason hidden" id="sosReason"></p>
@@ -347,7 +448,7 @@
     <div class="chips" id="sosTriggers"></div>
     <div class="sos-actions">
       <button class="btn primary block" type="button" id="sosDone">L'envie est passée</button>
-      <a class="btn ghost block" href="tel:3989" id="sosCall">Appeler Tabac Info Service (39 89)</a>
+      <a class="btn ghost block" href="tel:3989" id="sosCall">Appeler Tabac Info Service : 39 89</a>
       <button class="link-btn" type="button" id="sosSmoked">J'ai fumé quand même</button>
     </div>
   </div>
@@ -372,13 +473,14 @@
   </form>
 </dialog>
 
-<dialog id="dlgCelebrate" class="sheet center-text" aria-labelledby="celTitle">
-  <div class="cel-burst" aria-hidden="true"></div>
+<dialog id="dlgCelebrate" class="sheet center-text celebrate" aria-labelledby="celTitle">
+  <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+  <div class="cel-burst" aria-hidden="true"><span id="celIcon"></span></div>
   <p class="eyebrow" id="celLabel"></p>
   <h2 id="celTitle"></h2>
   <p id="celBody" class="body-text"></p>
   <p class="sources" id="celSources"></p>
-  <div class="dlg-actions"><button class="btn ghost" type="button" id="celShare">Partager</button><button class="btn primary" type="button" data-close>Continuer</button></div>
+  <div class="dlg-actions"><button class="btn ghost" type="button" id="celShare">Partager</button><button class="btn primary" type="button" data-close autofocus>Continuer</button></div>
 </dialog>
 
 <dialog id="dlgGoal" class="sheet" aria-labelledby="goalTitle">
@@ -400,10 +502,9 @@
     <label for="subLabel">Nature</label>
     <input id="subLabel" maxlength="60" placeholder="Patchs, gommes, consultation…" required>
     <div class="formgrid">
-      <div><label for="subAmount">Montant payé (€)</label><input id="subAmount" type="text" inputmode="decimal" autocomplete="off" required></div>
+      <div><label for="subAmount">Reste à ta charge (€)</label><input id="subAmount" type="text" inputmode="decimal" autocomplete="off" required></div>
       <div><label for="subDate">Date</label><input id="subDate" type="date" required></div>
     </div>
-    <p class="field-note">Indique ce qui reste à ta charge après remboursement éventuel.</p>
     <p class="field-note" id="subErr" aria-live="polite"></p>
     <div class="dlg-actions"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Annuler</button><button class="btn primary" value="ok" type="submit">Ajouter</button></div>
   </form>

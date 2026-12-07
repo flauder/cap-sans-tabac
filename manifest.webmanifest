@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Cap sans tabac",
   "short_name": "Cap sans tabac",
-  "description": "Suis ton arrêt du tabac : temps sans fumer, argent économisé, jalons de santé sourcés et aide immédiate en cas d'envie. Données sur ton appareil uniquement.",
+  "description": "Suis ton arrêt du tabac : corps qui récupère, argent économisé, programme de 30 jours, défis, badges et aide immédiate en cas d'envie. Données sur ton appareil uniquement.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "./",
@@ -13,8 +13,8 @@
     "minimal-ui"
   ],
   "orientation": "portrait",
-  "background_color": "#121411",
-  "theme_color": "#121411",
+  "background_color": "#101310",
+  "theme_color": "#101310",
   "categories": [
     "health",
     "lifestyle",
@@ -23,25 +23,25 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "icons/icon-192.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/icon-512.png",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/maskable-512.png",
+      "src": "maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "icons/badge-96.png",
+      "src": "badge-96.png",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "monochrome"
@@ -55,54 +55,24 @@
       "url": "./?action=sos",
       "icons": [
         {
-          "src": "icons/shortcut-sos.png",
+          "src": "shortcut-sos.png",
           "sizes": "96x96",
           "type": "image/png"
         }
       ]
     },
     {
-      "name": "Mon journal",
+      "name": "Mon journal et mes progrès",
       "short_name": "Journal",
       "description": "Noter mon ressenti du jour",
-      "url": "./#journal",
+      "url": "./#progres",
       "icons": [
         {
-          "src": "icons/shortcut-journal.png",
+          "src": "shortcut-journal.png",
           "sizes": "96x96",
           "type": "image/png"
         }
       ]
-    }
-  ],
-  "screenshots": [
-    {
-      "src": "screenshots/aujourdhui.png",
-      "sizes": "1082x2342",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Compteur, jalon suivant et économies"
-    },
-    {
-      "src": "screenshots/sante.png",
-      "sizes": "1082x2342",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Silhouette et chronologie sourcée"
-    },
-    {
-      "src": "screenshots/argent.png",
-      "sizes": "1082x2342",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Économie nette et projections"
-    },
-    {
-      "src": "screenshots/journal.png",
-      "sizes": "1082x2342",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Ressenti et déclencheurs"
     }
   ]
 }

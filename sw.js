@@ -4,23 +4,24 @@
  * À chaque publication, incrémenter VERSION : l'application propose alors la mise à jour.
  */
 "use strict";
-const VERSION = "1.0.0";
+const VERSION = "2.0.0";
 const CACHE = `cap-sans-tabac-${VERSION}`;
 const ASSETS = [
   "./",
   "./index.html",
-  "./css/app.css",
-  "./js/data.js",
-  "./js/app.js",
+  "./app.css",
+  "./data.js",
+  "./content.js",
+  "./app.js",
   "./manifest.webmanifest",
-  "./icons/favicon.svg",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/maskable-512.png",
-  "./icons/apple-touch-icon.png",
-  "./icons/badge-96.png",
-  "./icons/shortcut-sos.png",
-  "./icons/shortcut-journal.png"
+  "./favicon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./maskable-512.png",
+  "./apple-touch-icon.png",
+  "./badge-96.png",
+  "./shortcut-sos.png",
+  "./shortcut-journal.png"
 ];
 
 self.addEventListener("install", (event) => {
